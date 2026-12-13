@@ -1,0 +1,50 @@
+/* Optional baseline styling for the SDR admin dashboard. */
+.sdr-admin-fields {
+  display: grid;
+  gap: 1rem;
+  max-width: 52rem;
+}
+.sdr-admin-field {
+  display: grid;
+  gap: 0.6rem;
+  padding: 1rem;
+  border: 1px solid #d1d5db;
+  border-radius: 0.75rem;
+}
+.sdr-admin-label {
+  display: grid;
+  gap: 0.5rem;
+  font-weight: 600;
+}
+.sdr-admin-field input:not([type="checkbox"]),
+.sdr-admin-field textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid #9ca3af;
+  border-radius: 0.4rem;
+  font: inherit;
+}
+.sdr-admin-field textarea {
+  font-family: ui-monospace, monospace;
+}
+.sdr-admin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.sdr-admin-actions button {
+  padding: 0.55rem 0.85rem;
+  border: 1px solid #6b7280;
+  border-radius: 0.4rem;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.sdr-admin-actions button:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+[role="status"][data-state="error"] {
+  color: #b91c1c;
+}
