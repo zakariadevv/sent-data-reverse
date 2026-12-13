@@ -124,6 +124,7 @@ export function createSdrHandler({ sdr, token, maxBodyBytes = DEFAULT_BODY_LIMIT
       if (error instanceof RangeError && error.message.startsWith("Unknown managed key:")) {
         return send(response, 404, { error: error.message });
       }
+      if (error.statusCode === 400) return send(response, 400, { error: error.message });
       if (error.statusCode === 413) return send(response, 413, { error: error.message });
       if (error instanceof TypeError || error instanceof RangeError) {
         return send(response, 400, { error: error.message });
