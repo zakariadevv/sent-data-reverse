@@ -157,6 +157,11 @@ const server = createServer(async (request, response) => {
       response.writeHead(200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-store" });
       return response.end(js);
     }
+    if (pathname === "/sdr/client.js" && request.method === "GET") {
+      const js = await readFile(join(here, "../../packages/client/src/index.js"), "utf8");
+      response.writeHead(200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-store" });
+      return response.end(js);
+    }
     if (pathname === "/sdr/admin-ui.js" && request.method === "GET") {
       const js = await readFile(join(here, "../../packages/admin-ui/src/index.js"), "utf8");
       response.writeHead(200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-store" });
