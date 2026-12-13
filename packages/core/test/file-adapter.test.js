@@ -1,0 +1,62 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { createFileAdapter } from "../src/file-adapter.js";
+
+async function withDirectory(run) {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "sdr-file-adapter-"));
+  try {
+    await run(directory);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
+test("returns undefined for a missing key and persists JSON values", async () => {
+  await withDirectory(async (directory) => {
+    const adapter = createFileAdapter({ directory });
+    assert.equal(await adapter.get("store.title"), undefined);
+    await adapter.set("store.title", { text: "Welcome", count: 2 });
+    assert.deepEqual(await adapter.get("store.title"), { text: "Welcome", count: 2 });
+  });
+});
+
+test("encodes keys into safe filenames and rejects unsafe keys", async () => {
+  await withDirectory(async (directory) => {
+    const adapter = createFileAdapter({ directory });
+    await assert.rejects(adapter.get("../outside"), /safe characters/);
+    await adapter.set("page/header.title", "Hello");
+    assert.equal(await adapter.get("page/header.title"), "Hello");
+    assert.equal(await readFile(path.join(directory, "cGFnZS9oZWFkZXIudGl0bGU.json"), "utf8"), '"Hello"');
+  });
+});
+
+test("writes files with private permissions and supports deletion", async () => {
+  await withDirectory(async (directory) => {
+    const adapter = createFileAdapter({ directory });
+    await adapter.set("private.value", "secret");
+    const filename = path.join(directory, "cHJpdmF0ZS52YWx1ZQ.json");
+    const details = await stat(filename);
+    assert.equal(details.mode & 0o777, 0o600);
+    await adapter.delete("private.value");
+    assert.equal(await adapter.get("private.value"), undefined);
+    await adapter.delete("private.value");
+  });
+});
+
+test("reports malformed stored JSON with a useful error", async () => {
+  await withDirectory(async (directory) => {
+    const adapter = createFileAdapter({ directory });
+    await adapter.set("content.body", "valid");
+    const filename = path.join(directory, "Y29udGVudC5ib2R5.json");
+    const { writeFile } = await import("node:fs/promises");
+    await writeFile(filename, "{broken", "utf8");
+    await assert.rejects(adapter.get("content.body"), /invalid JSON/);
+  });
+});
+
+test("requires a configured storage directory", () => {
+  assert.throws(() => createFileAdapter({}), /non-empty path/);
+});
