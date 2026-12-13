@@ -20,33 +20,49 @@
   <main>
     <h2>Products</h2>
     <div id="products" aria-live="polite"></div>
+    <p id="sync-status" role="status" aria-live="polite">Connecting to live store data…</p>
   </main>
   <script type="module">
-    const response = await fetch("/sdr/public/values", { cache: "no-store" });
-    if (!response.ok) throw new Error("Could not load store content.");
-    const { values } = await response.json();
+    import { connectSdr } from "/sdr/client.js";
 
-    for (const [key, value] of Object.entries(values)) {
-      const target = document.querySelector('[data-sdr="' + CSS.escape(key) + '"]');
-      if (target) target.textContent = String(value);
-    }
-
-    const catalog = values["products.catalog"] || [];
     const products = document.querySelector("#products");
-    for (const product of catalog) {
-      const card = document.createElement("article");
-      const name = document.createElement("h3");
-      const description = document.createElement("p");
-      const price = document.createElement("strong");
-      name.textContent = product.name;
-      description.textContent = product.description;
-      price.textContent = new Intl.NumberFormat(undefined, {
-        style: "currency",
-        currency: values["store.currency"] || "USD"
-      }).format(product.price);
-      card.append(name, description, price);
-      products.append(card);
+    const status = document.querySelector("#sync-status");
+
+    function renderCatalog(values) {
+      const catalog = Array.isArray(values["products.catalog"]) ? values["products.catalog"] : [];
+      const currency = values["store.currency"] || "USD";
+      const fragment = document.createDocumentFragment();
+
+      for (const product of catalog) {
+        const card = document.createElement("article");
+        const name = document.createElement("h3");
+        const description = document.createElement("p");
+        const price = document.createElement("strong");
+        name.textContent = product.name;
+        description.textContent = product.description;
+        try {
+          price.textContent = new Intl.NumberFormat(undefined, {
+            style: "currency", currency
+          }).format(product.price);
+        } catch {
+          price.textContent = String(product.price);
+        }
+        card.append(name, description, price);
+        fragment.append(card);
+      }
+
+      products.replaceChildren(fragment);
+      status.textContent = "Store content is up to date.";
     }
+
+    connectSdr({
+      endpoint: "/sdr/public/values",
+      pollInterval: 5000,
+      onUpdate: renderCatalog,
+      onError: () => {
+        status.textContent = "Could not sync store data. Retrying automatically…";
+      }
+    });
   </script>
 </body>
 </html>
