@@ -114,3 +114,10 @@ The dashboard is a frontend component, not an authentication boundary. The host 
 The separate `@sdr/redis-transport` package adapts node-redis v4+ clients to the shared adapter's publish/subscribe interface. It is not part of the core runtime and does not implement storage. Applications provide connected publisher and subscriber clients and own their lifecycle.
 
 Redis Pub/Sub messages are transient; subscribers may miss messages while disconnected. The shared storage remains authoritative. Deployments that require guaranteed event replay need a durable messaging mechanism or a reconciliation strategy that reloads values from storage.
+
+
+## Optional Redis storage adapter
+
+The separate `@sdr/redis-storage` package implements the storage contract over a connected node-redis v4+ client. It JSON-serializes values, uses a configurable key prefix with URL-encoded SDR keys, returns `undefined` for missing keys, and supports deletion. It is composed with `createSharedAdapter` and a transport such as `@sdr/redis-transport`; storage and notifications remain separate concerns.
+
+The adapter does not create or manage Redis clients, configure Redis persistence, provide distributed transactions/locking, or make Pub/Sub durable. Applications own connection lifecycle, Redis ACL/network security, persistence and backups. Use a dedicated subscriber connection for Redis Pub/Sub.
