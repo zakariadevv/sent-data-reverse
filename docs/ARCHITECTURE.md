@@ -107,3 +107,10 @@ The host application must implement real session validation and permission check
 The optional `@sdr/admin-ui` browser package reads schema and current values from the host application's authenticated bridge. It creates text, number, boolean, and JSON editors with save/reset actions. It uses DOM text nodes and element properties rather than injecting HTML, and sends same-origin requests with same-origin credentials. It has no knowledge of the SDR server bearer token.
 
 The dashboard is a frontend component, not an authentication boundary. The host app must protect the page, validate sessions and permissions in the bridge's authorization callback, and provide CSRF protection for cookie-authenticated mutations. Its optional stylesheet is deliberately small and can be replaced by the host application's design system.
+
+
+## Optional Redis Pub/Sub transport
+
+The separate `@sdr/redis-transport` package adapts node-redis v4+ clients to the shared adapter's publish/subscribe interface. It is not part of the core runtime and does not implement storage. Applications provide connected publisher and subscriber clients and own their lifecycle.
+
+Redis Pub/Sub messages are transient; subscribers may miss messages while disconnected. The shared storage remains authoritative. Deployments that require guaranteed event replay need a durable messaging mechanism or a reconciliation strategy that reloads values from storage.
