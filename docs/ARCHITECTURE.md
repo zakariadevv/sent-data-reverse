@@ -70,6 +70,14 @@ The first storage implementation is available from `@sdr/core/file-adapter`.
 - This adapter is intended for a persistent local server filesystem. Ephemeral serverless filesystems are not durable storage.
 - It currently provides no cross-process change notifications, distributed locking, multi-key transactions, or remote replication.
 
+## Shared adapter event propagation
+
+The core storage adapter may optionally implement both `publish(event)` and `subscribe(listener)` to propagate committed changes across registry instances. The event shape is `{ key, value, reset?, source }`; `source` is an instance identifier used to ignore a broker's echo back to the writer. The core validates every received key and value against its local schema before notifying local subscribers. Remote events notify listeners but do not write back to storage or republish, preventing event loops.
+
+A shared adapter is responsible for delivering events to the other instances that share the same data source, and should preserve event ordering for each key where its transport supports that guarantee. Publishing happens after the local storage operation and local notification; a publish failure therefore means the local write may already be committed and must be handled as a propagation failure, not assumed to be a rollback. Applications should use a durable shared storage implementation alongside a compatible pub/sub transport when running multiple processes or machines.
+
+The built-in JSON file adapter remains local-process/local-filesystem storage and does not gain cross-process notifications from this optional contract. Supplying a shared adapter is an integration responsibility; SDR does not require or bundle Redis, a hosted database, or a particular message broker.
+
 ## Management API security boundary
 
 The optional Node HTTP handler is a server-side management interface. It requires a bearer secret of at least 32 characters, compares tokens with a timing-safe comparison, disables caching, limits JSON request bodies, and exposes only schema-registered keys through the core registry. It does not implement multi-user identity, role-based access control, token rotation, rate limiting, audit history, or CORS. Deploy behind HTTPS and keep the token out of browser bundles. A production multi-user admin panel needs an identity and authorization layer in front of this handler.
