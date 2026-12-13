@@ -65,3 +65,33 @@ test("rejects failed requests and invalid polling values", async () => {
   await assert.rejects(client.ready, /503/);
   client.stop();
 });
+
+
+test("calls onUpdate for initial and changed public values, not unchanged polls", async () => {
+  const updates = [];
+  let current = "First";
+  const client = connectSdr({
+    root: root([]),
+    onUpdate: values => updates.push(values["site.title"]),
+    fetchImpl: async () => ({ ok: true, json: async () => ({ values: { "site.title": current } }) })
+  });
+  await client.ready;
+  await client.refresh();
+  current = "Second";
+  await client.refresh();
+  assert.deepEqual(updates, ["First", "Second"]);
+  client.stop();
+});
+
+test("reports onUpdate callback errors without breaking refresh", async () => {
+  const errors = [];
+  const client = connectSdr({
+    root: root([]),
+    onUpdate: () => { throw new Error("render failed"); },
+    onError: error => errors.push(error.message),
+    fetchImpl: async () => ({ ok: true, json: async () => ({ values: { "site.title": "Store" } }) })
+  });
+  await client.ready;
+  assert.deepEqual(errors, ["render failed"]);
+  client.stop();
+});
