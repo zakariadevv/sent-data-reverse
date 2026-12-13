@@ -27,9 +27,10 @@ test("encodes keys into safe filenames and rejects unsafe keys", async () => {
   await withDirectory(async (directory) => {
     const adapter = createFileAdapter({ directory });
     await assert.rejects(adapter.get("../outside"), /safe characters/);
-    await adapter.set("page/header.title", "Hello");
-    assert.equal(await adapter.get("page/header.title"), "Hello");
-    assert.equal(await readFile(path.join(directory, "cGFnZS9oZWFkZXIudGl0bGU.json"), "utf8"), '"Hello"');
+    await adapter.set("page.header-title", "Hello");
+    assert.equal(await adapter.get("page.header-title"), "Hello");
+    const encodedKey = Buffer.from("page.header-title", "utf8").toString("base64url");
+    assert.equal(await readFile(path.join(directory, `${encodedKey}.json`), "utf8"), '"Hello"');
   });
 });
 
