@@ -37,10 +37,11 @@ function validateDefinition(key, definition) {
 }
 
 function matchesType(value, type) {
-  if (value === null || typeof value !== type) return false;
-  if (type === "number") return Number.isFinite(value);
+  if (value === null) return false;
   if (type === "array") return Array.isArray(value);
-  if (type === "object") return !Array.isArray(value);
+  if (type === "object") return typeof value === "object" && !Array.isArray(value);
+  if (typeof value !== type) return false;
+  if (type === "number") return Number.isFinite(value);
   return true;
 }
 
