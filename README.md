@@ -1,0 +1,63 @@
+# Sent Data Reverse (SDR)
+
+**Send controlled data changes back to a website without editing its original source code.**
+
+Sent Data Reverse (SDR) is an open-source, file-oriented system that lets a website developer expose selected, validated values to an authorized management interface. Site owners can then update those values while the developer retains control of the website's code, layout, and application logic.
+
+> **Core idea:** Change managed website content from the control panel, not by editing the original code.
+
+## Project status
+
+SDR is at the initial design and foundation stage. APIs, storage adapters, publishing integrations, and the admin interface will be added incrementally and tested as they are implemented. This README does not claim production readiness.
+
+## Design principles
+
+- **Developer-controlled:** only values explicitly registered by the developer can be changed.
+- **Schema-driven:** registered values have types, defaults, and validation rules.
+- **File-oriented:** human-readable project configuration and portable data formats are preferred where practical.
+- **Provider-neutral:** no mandatory database, cloud host, or vendor.
+- **Safe by default:** authentication, validation, access boundaries, and durable storage are core requirements.
+- **Deployment-aware:** immutable/serverless hosts require a suitable remote or Git-backed publishing adapter; SDR will not pretend their local files are writable.
+- **Open source:** MIT licensed.
+
+## Intended workflow
+
+1. A developer integrates SDR into an existing website.
+2. The developer registers the values that are safe to manage.
+3. SDR exposes those values through a protected management API.
+4. An authorized site owner edits values in the admin panel.
+5. The configured storage/publishing adapter makes the updated values available to the website.
+
+The exact publishing behavior depends on the host and adapter. A change to stored data is not automatically a source-code deployment.
+
+## Repository structure
+
+```text
+sent-data-reverse/
+├── docs/
+│   ├── VISION.md
+│   └── ARCHITECTURE.md
+├── packages/
+│   └── (implementation packages will be added after the contracts are defined)
+├── .gitignore
+├── LICENSE
+└── README.md
+```
+
+## Development approach
+
+We will build in small milestones:
+
+1. Define the product contract and threat model.
+2. Define the core schema and adapter contracts.
+3. Implement and test the core runtime.
+4. Add durable storage adapters.
+5. Add a protected management API.
+6. Build the admin panel.
+7. Add deployment-specific publishing adapters and integration guides.
+
+Each milestone must document its limitations and include tests before being treated as complete.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
