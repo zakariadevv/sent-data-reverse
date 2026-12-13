@@ -1,0 +1,16 @@
+{
+  "name": "@sdr/admin",
+  "version": "0.1.0",
+  "description": "Server-side management client for Sent Data Reverse.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
