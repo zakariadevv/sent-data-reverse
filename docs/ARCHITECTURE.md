@@ -92,3 +92,10 @@ The `@sdr/client` browser package fetches this public subset and applies `data-s
 The `@sdr/admin/http-handler` package export creates a same-origin server-side bridge from an admin frontend to the server-side Admin SDK. The bridge invokes the host application's `authorize(request)` callback on every matching request and only proceeds when it returns `true`. It never sends the SDR bearer token to the browser.
 
 The host application must implement real session validation and permission checks in that callback. Cookie-authenticated write routes also need CSRF protection supplied by the host framework/application. The bridge has a bounded JSON body parser, no-store responses, no CORS enablement, and no built-in identity provider, session store, RBAC, CSRF mechanism, or rate limiter. The callback is a security-critical integration point, not a substitute for the application's identity system.
+
+
+## Schema-driven admin dashboard
+
+The optional `@sdr/admin-ui` browser package reads schema and current values from the host application's authenticated bridge. It creates text, number, boolean, and JSON editors with save/reset actions. It uses DOM text nodes and element properties rather than injecting HTML, and sends same-origin requests with same-origin credentials. It has no knowledge of the SDR server bearer token.
+
+The dashboard is a frontend component, not an authentication boundary. The host app must protect the page, validate sessions and permissions in the bridge's authorization callback, and provide CSRF protection for cookie-authenticated mutations. Its optional stylesheet is deliberately small and can be replaced by the host application's design system.
