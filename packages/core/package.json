@@ -6,7 +6,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.js",
-    "./file-adapter": "./src/file-adapter.js"
+    "./file-adapter": "./src/file-adapter.js",
+    "./http-handler": "./src/http-handler.js"
   },
   "scripts": {
     "test": "node --test"
