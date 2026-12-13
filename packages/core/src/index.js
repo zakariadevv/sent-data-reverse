@@ -50,7 +50,8 @@ function matchesType(value, type) {
 
 /**
  * Creates a schema-controlled SDR registry.
- * Adapter contract: get(key), set(key, value); optional delete(key),\n * subscribe(listener), and publish(event) for cross-instance change propagation.
+ * Adapter contract: get(key), set(key, value); optional delete(key),
+ * subscribe(listener), and publish(event) for cross-instance change propagation.
  */
 export function createSdr({ schema, adapter }) {
   if (!schema || typeof schema !== "object" || Array.isArray(schema)) {
@@ -62,7 +63,20 @@ export function createSdr({ schema, adapter }) {
 
   const definitions = new Map(Object.entries(schema));
   for (const [key, definition] of definitions) validateDefinition(key, definition);
-  const listeners = new Set();\n  const instanceId = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;\n\n  function notify(event) {\n    for (const listener of listeners) {\n      try { listener(clone(event)); } catch { /* Listener failures do not undo persistence. */ }\n    }\n  }\n\n  async function publish(event) {\n    if (typeof adapter.publish === "function") {\n      await adapter.publish({ ...clone(event), source: instanceId });\n    }\n  }
+  const listeners = new Set();
+  const instanceId = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
+
+  function notify(event) {
+    for (const listener of listeners) {
+      try { listener(clone(event)); } catch { /* Listener failures do not undo persistence. */ }
+    }
+  }
+
+  async function publish(event) {
+    if (typeof adapter.publish === "function") {
+      await adapter.publish({ ...clone(event), source: instanceId });
+    }
+  }
 
   function definitionFor(key) {
     const definition = definitions.get(key);
@@ -123,7 +137,17 @@ export function createSdr({ schema, adapter }) {
   function subscribe(listener) {
     if (typeof listener !== "function") throw new TypeError("listener must be a function.");
     listeners.add(listener);
-    const unsubscribeAdapter = adapter.subscribe?.((event) => {\n      if (!event || event.source === instanceId || typeof event.key !== "string") return;\n      try {\n        const safeEvent = {\n          key: event.key,\n          value: validateValue(event.key, event.value),\n          ...(event.reset === true ? { reset: true } : {})\n        };\n        notify(safeEvent);\n      } catch { /* Ignore malformed or schema-incompatible remote events. */ }\n    });
+    const unsubscribeAdapter = adapter.subscribe?.((event) => {
+      if (!event || event.source === instanceId || typeof event.key !== "string") return;
+      try {
+        const safeEvent = {
+          key: event.key,
+          value: validateValue(event.key, event.value),
+          ...(event.reset === true ? { reset: true } : {})
+        };
+        notify(safeEvent);
+      } catch { /* Ignore malformed or schema-incompatible remote events. */ }
+    });
     return () => {
       listeners.delete(listener);
       if (typeof unsubscribeAdapter === "function") unsubscribeAdapter();
