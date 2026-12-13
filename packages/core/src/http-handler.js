@@ -48,7 +48,8 @@ async function readJson(request, maxBodyBytes) {
 /**
  * Creates a Node.js HTTP request handler for the SDR registry.
  *
- * Routes (all require Authorization: Bearer <token>):
+ * Public route: GET /sdr/public/values (only explicitly public keys; read-only).
+ * Routes below require Authorization: Bearer <token>:
  * GET    /sdr/schema
  * GET    /sdr/values
  * GET    /sdr/values/:key
@@ -72,6 +73,18 @@ export function createSdrHandler({ sdr, token, maxBodyBytes = DEFAULT_BODY_LIMIT
   }
 
   return async function sdrHandler(request, response) {
+    let publicPath;
+    try { publicPath = new URL(request.url, "http://sdr.local").pathname; }
+    catch { return send(response, 400, { error: "Invalid request URL" }); }
+    if (publicPath === "/sdr/public/values") {
+      if (request.method !== "GET") {
+        response.setHeader("allow", "GET");
+        return send(response, 405, { error: "Method not allowed" });
+      }
+      response.setHeader("cache-control", "public, max-age=0, must-revalidate");
+      return send(response, 200, { values: await sdr.publicValues() });
+    }
+
     if (!isAuthorized(request, token)) {
       response.setHeader("www-authenticate", "Bearer");
       return send(response, 401, { error: "Unauthorized" });
