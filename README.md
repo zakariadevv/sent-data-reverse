@@ -261,3 +261,12 @@ The dashboard uses same-origin credentials and never accepts or stores an SDR be
 ## Try the integrated e-commerce starter
 
 A runnable example that connects a storefront, public SDR values, product catalog validation, the server-side Admin SDK, and the schema-driven admin dashboard is available in [examples/ecommerce-starter](examples/ecommerce-starter/README.md). It demonstrates the authentication integration boundary explicitly; connect your own session and CSRF middleware before enabling admin writes.
+
+
+## Optional Redis Pub/Sub transport
+
+The separate `@sdr/redis-transport` package adapts connected node-redis v4+ publisher/subscriber clients to the shared transport contract. It is optional and does not add Redis as a core dependency or provide persistent storage.
+
+Install `@sdr/redis-transport` and `redis` in the server application, create two connected Redis clients (typically a publisher and a duplicated subscriber), and pass them to `createRedisTransport({ publisher, subscriber })`. Compose that transport with `createSharedAdapter({ storage, transport })`, where `storage` is still a durable shared storage implementation. See [the Redis transport guide](packages/redis-transport/README.md) for a complete example.
+
+Redis Pub/Sub is transient: disconnected subscribers can miss messages. Treat shared storage as the source of truth and add reconciliation or a durable messaging system if your application cannot tolerate missed notifications. The application owns Redis client connection and shutdown.
