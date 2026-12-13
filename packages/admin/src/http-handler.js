@@ -1,0 +1,127 @@
+const DEFAULT_BODY_LIMIT = 64 * 1024;
+
+function send(response, status, payload) {
+  response.writeHead(status, {
+    "content-type": "application/json; charset=utf-8",
+    "cache-control": "no-store",
+    "x-content-type-options": "nosniff"
+  });
+  response.end(JSON.stringify(payload));
+}
+
+async function readJson(request, limit) {
+  let body = "";
+  let bytes = 0;
+  for await (const chunk of request) {
+    bytes += chunk.length;
+    if (bytes > limit) {
+      const error = new Error("Request body is too large.");
+      error.statusCode = 413;
+      throw error;
+    }
+    body += chunk;
+  }
+  try {
+    return JSON.parse(body);
+  } catch {
+    const error = new Error("Request body must be valid JSON.");
+    error.statusCode = 400;
+    throw error;
+  }
+}
+
+/**
+ * Creates an application-owned, authenticated HTTP bridge for an SDR admin client.
+ * The authorize callback must validate the host application's real user session
+ * and permissions. The SDR bearer token remains on the server.
+ *
+ * Routes:
+ * GET    /sdr/admin-api/schema
+ * GET    /sdr/admin-api/values
+ * GET    /sdr/admin-api/values/:key
+ * PUT    /sdr/admin-api/values/:key   { "value": ... }
+ * DELETE /sdr/admin-api/values/:key
+ */
+export function createSdrAdminHandler({
+  admin,
+  authorize,
+  basePath = "/sdr/admin-api",
+  maxBodyBytes = DEFAULT_BODY_LIMIT
+}) {
+  for (const method of ["getSchema", "getValues", "getValue", "setValue", "resetValue"]) {
+    if (typeof admin?.[method] !== "function") {
+      throw new TypeError("admin must be an @sdr/admin client.");
+    }
+  }
+  if (typeof authorize !== "function") {
+    throw new TypeError("authorize must be an async function that checks the host application's session and permissions.");
+  }
+  if (typeof basePath !== "string" || !basePath.startsWith("/") || basePath.endsWith("/") || basePath.includes("?") || basePath.includes("#")) {
+    throw new TypeError("basePath must be an absolute pathname without a trailing slash.");
+  }
+  if (!Number.isInteger(maxBodyBytes) || maxBodyBytes < 1) {
+    throw new TypeError("maxBodyBytes must be a positive integer.");
+  }
+
+  return async function sdrAdminHandler(request, response) {
+    let pathname;
+    try {
+      pathname = new URL(request.url, "http://sdr.local").pathname;
+    } catch {
+      return send(response, 400, { error: "Invalid request URL" });
+    }
+
+    if (pathname !== basePath && !pathname.startsWith(basePath + "/")) {
+      return send(response, 404, { error: "Not found" });
+    }
+
+    try {
+      const allowed = await authorize(request);
+      if (allowed !== true) return send(response, 401, { error: "Unauthorized" });
+    } catch {
+      return send(response, 500, { error: "Authorization check failed" });
+    }
+
+    const route = pathname.slice(basePath.length) || "/";
+    try {
+      if (route === "/schema" && request.method === "GET") {
+        return send(response, 200, { schema: await admin.getSchema() });
+      }
+      if (route === "/values" && request.method === "GET") {
+        return send(response, 200, { values: await admin.getValues() });
+      }
+
+      const match = route.match(/^\/values\/([^/]+)$/);
+      if (!match) return send(response, 404, { error: "Not found" });
+
+      let key;
+      try {
+        key = decodeURIComponent(match[1]);
+      } catch {
+        return send(response, 400, { error: "Invalid key encoding" });
+      }
+      if (!key) return send(response, 400, { error: "Invalid key" });
+
+      if (request.method === "GET") {
+        return send(response, 200, { key, value: await admin.getValue(key) });
+      }
+      if (request.method === "PUT") {
+        const body = await readJson(request, maxBodyBytes);
+        if (!body || typeof body !== "object" || Array.isArray(body) || !Object.hasOwn(body, "value")) {
+          return send(response, 400, { error: 'JSON body must contain a "value" property.' });
+        }
+        return send(response, 200, { key, value: await admin.setValue(key, body.value) });
+      }
+      if (request.method === "DELETE") {
+        return send(response, 200, { key, value: await admin.resetValue(key), reset: true });
+      }
+      response.setHeader("allow", "GET, PUT, DELETE");
+      return send(response, 405, { error: "Method not allowed" });
+    } catch (error) {
+      if (error.status === 400 || error.status === 404 || error.status === 413) {
+        return send(response, error.status, { error: error.message });
+      }
+      return send(response, 502, { error: "SDR admin request failed" });
+    }
+  };
+}
