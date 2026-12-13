@@ -7,7 +7,8 @@
   "exports": {
     ".": "./src/index.js",
     "./file-adapter": "./src/file-adapter.js",
-    "./http-handler": "./src/http-handler.js"
+    "./http-handler": "./src/http-handler.js",
+    "./shared-adapter": "./src/shared-adapter.js"
   },
   "scripts": {
     "test": "node --test"
