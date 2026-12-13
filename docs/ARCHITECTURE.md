@@ -85,3 +85,10 @@ The `@sdr/client` browser package fetches this public subset and applies `data-s
 ## Server-side Admin SDK
 
 `@sdr/admin` is a convenience client for the authenticated management endpoints. It carries the bearer token only in server-side requests and offers schema/value reads, validated writes, and resets. It does not implement end-user authentication, sessions, roles, or an admin UI. Applications must enforce their own login and authorization before exposing management actions. The package must not be shipped to browser bundles.
+
+
+## Application-owned admin bridge
+
+The `@sdr/admin/http-handler` package export creates a same-origin server-side bridge from an admin frontend to the server-side Admin SDK. The bridge invokes the host application's `authorize(request)` callback on every matching request and only proceeds when it returns `true`. It never sends the SDR bearer token to the browser.
+
+The host application must implement real session validation and permission checks in that callback. Cookie-authenticated write routes also need CSRF protection supplied by the host framework/application. The bridge has a bounded JSON body parser, no-store responses, no CORS enablement, and no built-in identity provider, session store, RBAC, CSRF mechanism, or rate limiter. The callback is a security-critical integration point, not a substitute for the application's identity system.
