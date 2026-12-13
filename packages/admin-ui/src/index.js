@@ -1,0 +1,208 @@
+/**
+ * Browser-only SDR admin dashboard.
+ * It talks only to the application's same-origin authenticated bridge.
+ * Never pass an SDR admin bearer token to this module.
+ */
+
+function element(document, tag, attributes = {}, text = undefined) {
+  const node = document.createElement(tag);
+  for (const [name, value] of Object.entries(attributes)) {
+    if (name === "className") node.className = value;
+    else if (name === "type" || name === "name" || name === "value" || name === "rows" || name === "step") node[name] = value;
+    else node.setAttribute(name, value);
+  }
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+async function request(fetchImpl, url, options = {}) {
+  const response = await fetchImpl(url, {
+    ...options,
+    headers: {
+      accept: "application/json",
+      ...(options.body ? { "content-type": "application/json" } : {}),
+      ...options.headers
+    },
+    cache: "no-store",
+    credentials: "same-origin"
+  });
+  let payload;
+  try { payload = await response.json(); }
+  catch { throw new Error(`Admin API returned an invalid response (HTTP ${response.status}).`); }
+  if (!response.ok) throw new Error(payload?.error || `Admin API request failed (HTTP ${response.status}).`);
+  return payload;
+}
+
+function parseField(definition, control) {
+  if (definition.type === "boolean") return control.checked;
+  if (definition.type === "number") {
+    if (control.value.trim() === "") throw new Error("Enter a number.");
+    const value = Number(control.value);
+    if (!Number.isFinite(value)) throw new Error("Enter a valid finite number.");
+    return value;
+  }
+  if (definition.type === "object" || definition.type === "array") {
+    let value;
+    try { value = JSON.parse(control.value); }
+    catch { throw new Error("Enter valid JSON."); }
+    if (definition.type === "array" && !Array.isArray(value)) throw new Error("This value must be a JSON array.");
+    if (definition.type === "object" && (!value || typeof value !== "object" || Array.isArray(value))) {
+      throw new Error("This value must be a JSON object.");
+    }
+    return value;
+  }
+  return control.value;
+}
+
+/**
+ * Mounts a schema-driven dashboard into a DOM element.
+ * The API base must point to the host application's authenticated bridge.
+ * headers() can provide an application CSRF header when required by its framework.
+ */
+export function mountSdrAdminUI({
+  root,
+  apiBase = "/sdr/admin-api",
+  fetchImpl = globalThis.fetch,
+  headers = () => ({})
+}) {
+  if (!root || typeof root.replaceChildren !== "function" || !root.ownerDocument) {
+    throw new TypeError("root must be a DOM element.");
+  }
+  if (typeof apiBase !== "string" || !apiBase.startsWith("/") || apiBase.startsWith("//") || apiBase.endsWith("/")) {
+    throw new TypeError("apiBase must be a same-origin absolute path without a trailing slash.");
+  }
+  if (typeof fetchImpl !== "function" || typeof headers !== "function") {
+    throw new TypeError("fetchImpl and headers must be functions.");
+  }
+
+  const document = root.ownerDocument;
+  let destroyed = false;
+  let schema = {};
+  let values = {};
+  const controls = new Map();
+  const status = element(document, "p", { role: "status", "aria-live": "polite" }, "Loading SDR settings…");
+
+  function setStatus(message, isError = false) {
+    status.textContent = message;
+    status.setAttribute("data-state", isError ? "error" : "info");
+  }
+
+  async function api(path, options = {}) {
+    return request(fetchImpl, apiBase + path, {
+      ...options,
+      headers: { ...headers(), ...(options.headers || {}) }
+    });
+  }
+
+  function render() {
+    if (destroyed) return;
+    const heading = element(document, "h1", {}, "SDR settings");
+    const description = element(document, "p", {}, "Edit only the values registered by your website developer.");
+    const list = element(document, "div", { className: "sdr-admin-fields" });
+
+    controls.clear();
+    for (const [key, definition] of Object.entries(schema)) {
+      const section = element(document, "section", { className: "sdr-admin-field" });
+      const label = element(document, "label", { className: "sdr-admin-label" }, key);
+      const typeHint = element(document, "small", {}, definition.type);
+      const current = values[key];
+      let control;
+
+      if (definition.type === "boolean") {
+        control = element(document, "input", { type: "checkbox", name: key });
+        control.checked = Boolean(current);
+        label.append(control);
+      } else if (definition.type === "object" || definition.type === "array") {
+        control = element(document, "textarea", { name: key, rows: 6 });
+        control.value = JSON.stringify(current, null, 2);
+        control.setAttribute("spellcheck", "false");
+        label.append(control);
+      } else {
+        control = element(document, "input", {
+          type: definition.type === "number" ? "number" : "text",
+          name: key
+        });
+        if (definition.type === "number") control.step = "any";
+        control.value = current == null ? "" : String(current);
+        if (definition.maxLength !== undefined && definition.type === "string") {
+          control.maxLength = definition.maxLength;
+        }
+        label.append(control);
+      }
+
+      const actions = element(document, "div", { className: "sdr-admin-actions" });
+      const save = element(document, "button", { type: "button" }, "Save");
+      const reset = element(document, "button", { type: "button" }, "Reset to default");
+      save.addEventListener("click", async () => {
+        save.disabled = true;
+        try {
+          const value = parseField(definition, control);
+          const result = await api("/values/" + encodeURIComponent(key), {
+            method: "PUT",
+            body: JSON.stringify({ value })
+          });
+          values[key] = result.value;
+          if (definition.type === "object" || definition.type === "array") control.value = JSON.stringify(result.value, null, 2);
+          else if (definition.type === "boolean") control.checked = result.value;
+          else control.value = String(result.value);
+          setStatus("Saved " + key + ".");
+        } catch (error) {
+          setStatus(error.message || "Could not save this value.", true);
+        } finally {
+          save.disabled = false;
+        }
+      });
+      reset.addEventListener("click", async () => {
+        reset.disabled = true;
+        try {
+          const result = await api("/values/" + encodeURIComponent(key), { method: "DELETE" });
+          values[key] = result.value;
+          if (definition.type === "object" || definition.type === "array") control.value = JSON.stringify(result.value, null, 2);
+          else if (definition.type === "boolean") control.checked = result.value;
+          else control.value = String(result.value);
+          setStatus("Restored the default for " + key + ".");
+        } catch (error) {
+          setStatus(error.message || "Could not reset this value.", true);
+        } finally {
+          reset.disabled = false;
+        }
+      });
+
+      actions.append(save, reset);
+      section.append(label, typeHint, actions);
+      list.append(section);
+      controls.set(key, control);
+    }
+    root.replaceChildren(heading, description, status, list);
+  }
+
+  async function refresh() {
+    setStatus("Loading SDR settings…");
+    try {
+      const [schemaResult, valuesResult] = await Promise.all([api("/schema"), api("/values")]);
+      if (destroyed) return;
+      if (!schemaResult.schema || typeof schemaResult.schema !== "object" ||
+          !valuesResult.values || typeof valuesResult.values !== "object") {
+        throw new Error("The admin API returned an invalid schema or values object.");
+      }
+      schema = schemaResult.schema;
+      values = valuesResult.values;
+      render();
+      setStatus("Settings loaded.");
+    } catch (error) {
+      setStatus(error.message || "Could not load SDR settings.", true);
+    }
+  }
+
+  root.replaceChildren(status);
+  const ready = refresh();
+  return Object.freeze({
+    ready,
+    refresh,
+    destroy() {
+      destroyed = true;
+      controls.clear();
+      root.replaceChildren();
+    }
+  });
+}
