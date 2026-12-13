@@ -1,12 +1,15 @@
-import { mountSdrAdminUI } from "@sdr/admin-ui";
-import "@sdr/admin-ui/styles.css";
+import { mountSdrAdminUI } from "/sdr/admin-ui.js";
 
 const root = document.querySelector("#sdr-dashboard");
-const dashboard = mountSdrAdminUI({
-  root,
-  apiBase: "/sdr/admin-api",
-  // Integrate your framework's CSRF token here when using cookie sessions.
-  headers: () => ({})
-});
-
-window.addEventListener("pagehide", () => dashboard.destroy(), { once: true });
+const csrfResponse = await fetch("/admin/csrf", { credentials: "same-origin", cache: "no-store" });
+if (!csrfResponse.ok) {
+  location.assign("/admin/login");
+} else {
+  const { csrfToken } = await csrfResponse.json();
+  const dashboard = mountSdrAdminUI({
+    root,
+    apiBase: "/sdr/admin-api",
+    headers: () => ({ "x-csrf-token": csrfToken })
+  });
+  window.addEventListener("pagehide", () => dashboard.destroy(), { once: true });
+}
