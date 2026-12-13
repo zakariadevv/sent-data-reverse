@@ -2,11 +2,12 @@ import { timingSafeEqual } from "node:crypto";
 
 const DEFAULT_BODY_LIMIT = 64 * 1024;
 
-function send(response, status, payload) {
+function send(response, status, payload, headers = {}) {
   response.writeHead(status, {
     "content-type": "application/json; charset=utf-8",
     "cache-control": "no-store",
-    "x-content-type-options": "nosniff"
+    "x-content-type-options": "nosniff",
+    ...headers
   });
   response.end(JSON.stringify(payload));
 }
@@ -81,8 +82,9 @@ export function createSdrHandler({ sdr, token, maxBodyBytes = DEFAULT_BODY_LIMIT
         response.setHeader("allow", "GET");
         return send(response, 405, { error: "Method not allowed" });
       }
-      response.setHeader("cache-control", "public, max-age=0, must-revalidate");
-      return send(response, 200, { values: await sdr.publicValues() });
+      return send(response, 200, { values: await sdr.publicValues() }, {
+        "cache-control": "public, max-age=0, must-revalidate"
+      });
     }
 
     if (!isAuthorized(request, token)) {
