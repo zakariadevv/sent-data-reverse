@@ -1,0 +1,53 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createRedisStorage } from "../src/index.js";
+
+function createFakeRedis() {
+  const values = new Map();
+  return {
+    values,
+    async get(key) { return values.has(key) ? values.get(key) : null; },
+    async set(key, value) { values.set(key, value); return "OK"; },
+    async del(key) { return values.delete(key) ? 1 : 0; }
+  };
+}
+
+test("round-trips JSON values and returns undefined for missing keys", async () => {
+  const client = createFakeRedis();
+  const storage = createRedisStorage({ client });
+  assert.equal(await storage.get("missing"), undefined);
+  const value = { title: "Hello", count: 3, tags: ["a", "b"] };
+  await storage.set("site.content", value);
+  assert.deepEqual(await storage.get("site.content"), value);
+});
+
+test("uses a configurable prefix and safely encodes keys", async () => {
+  const client = createFakeRedis();
+  const storage = createRedisStorage({ client, prefix: "app:v2:" });
+  await storage.set("a/b space", "value");
+  assert.equal(client.values.get("app:v2:a%2Fb%20space"), '"value"');
+  assert.equal(await storage.get("a/b space"), "value");
+});
+
+test("deletes a stored value", async () => {
+  const client = createFakeRedis();
+  const storage = createRedisStorage({ client });
+  await storage.set("key", 1);
+  await storage.delete("key");
+  assert.equal(await storage.get("key"), undefined);
+});
+
+test("reports malformed stored JSON with the key", async () => {
+  const client = createFakeRedis();
+  client.values.set("sdr:data:broken", "{");
+  const storage = createRedisStorage({ client });
+  await assert.rejects(storage.get("broken"), /broken.*valid JSON/);
+});
+
+test("rejects invalid clients, keys, and non-JSON values", async () => {
+  assert.throws(() => createRedisStorage({ client: {} }), /client must implement/);
+  const storage = createRedisStorage({ client: createFakeRedis() });
+  await assert.rejects(storage.get(""), /non-empty string/);
+  await assert.rejects(storage.set("x", undefined), /JSON-serializable/);
+  await assert.rejects(storage.set("x", 1n), /JSON-serializable/);
+});
