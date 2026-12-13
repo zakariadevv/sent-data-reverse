@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SDR Store Starter</title>
+  <style>
+    body{font:16px/1.5 system-ui,sans-serif;max-width:900px;margin:3rem auto;padding:0 1rem;color:#20242a}
+    header{padding:2rem 0;border-bottom:1px solid #ddd}#announcement{padding:1rem;background:#f3f5f7}
+    #products{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1rem}
+    article{border:1px solid #ddd;border-radius:12px;padding:1rem}small{color:#555}
+  </style>
+</head>
+<body>
+  <header>
+    <h1 data-sdr="store.name">Atlas Market</h1>
+    <p data-sdr="store.tagline">Useful things, thoughtfully selected.</p>
+  </header>
+  <p id="announcement" data-sdr="store.announcement">Free shipping on orders over $50.</p>
+  <main>
+    <h2>Products</h2>
+    <div id="products" aria-live="polite"></div>
+  </main>
+  <script type="module">
+    const response = await fetch("/sdr/public/values", { cache: "no-store" });
+    if (!response.ok) throw new Error("Could not load store content.");
+    const { values } = await response.json();
+
+    for (const [key, value] of Object.entries(values)) {
+      const target = document.querySelector('[data-sdr="' + CSS.escape(key) + '"]');
+      if (target) target.textContent = String(value);
+    }
+
+    const catalog = values["products.catalog"] || [];
+    const products = document.querySelector("#products");
+    for (const product of catalog) {
+      const card = document.createElement("article");
+      const name = document.createElement("h3");
+      const description = document.createElement("p");
+      const price = document.createElement("strong");
+      name.textContent = product.name;
+      description.textContent = product.description;
+      price.textContent = new Intl.NumberFormat(undefined, {
+        style: "currency",
+        currency: values["store.currency"] || "USD"
+      }).format(product.price);
+      card.append(name, description, price);
+      products.append(card);
+    }
+  </script>
+</body>
+</html>
