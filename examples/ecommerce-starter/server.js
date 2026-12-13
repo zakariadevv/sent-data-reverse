@@ -2,7 +2,9 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import { randomBytes } from "node:crypto";
+import {
+  createHmac, randomBytes, timingSafeEqual
+} from "node:crypto";
 import { createSdr } from "@sdr/core";
 import { createFileAdapter } from "@sdr/core/file-adapter";
 import { createSdrHandler } from "@sdr/core/http-handler";
@@ -13,63 +15,168 @@ import { storeSchema } from "./schema.js";
 const here = dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.PORT || 3000);
 const adminToken = process.env.SDR_ADMIN_TOKEN;
+const adminPassword = process.env.SDR_DEMO_PASSWORD;
+const sessionSecret = process.env.SDR_SESSION_SECRET;
 const dataDirectory = process.env.SDR_DATA_DIR || join(here, "var", "sdr-data");
+const isProduction = process.env.NODE_ENV === "production";
+const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
+const sessions = new Map();
 
 if (!adminToken || adminToken.length < 32) {
   throw new Error("Set SDR_ADMIN_TOKEN to a random secret of at least 32 characters.");
+}
+if (!adminPassword || adminPassword.length < 16) {
+  throw new Error("Set SDR_DEMO_PASSWORD to a demo password of at least 16 characters.");
+}
+if (!sessionSecret || sessionSecret.length < 32) {
+  throw new Error("Set SDR_SESSION_SECRET to a random secret of at least 32 characters.");
+}
+
+function safeEqual(left, right) {
+  const a = Buffer.from(String(left));
+  const b = Buffer.from(String(right));
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+function signSession(id) {
+  return createHmac("sha256", sessionSecret).update(id).digest("base64url");
+}
+function parseCookies(header = "") {
+  return Object.fromEntries(header.split(";").map(part => {
+    const index = part.indexOf("=");
+    return index < 0 ? ["", ""] : [part.slice(0, index).trim(), part.slice(index + 1).trim()];
+  }).filter(([key]) => key));
+}
+function attachSession(request) {
+  const cookies = parseCookies(request.headers.cookie);
+  const [id, signature] = (cookies.sdr_demo_session || "").split(".");
+  if (!id || !signature || !safeEqual(signature, signSession(id))) return;
+  const session = sessions.get(id);
+  if (!session || session.expiresAt <= Date.now()) {
+    sessions.delete(id);
+    return;
+  }
+  session.expiresAt = Date.now() + SESSION_TTL_MS;
+  request.session = { user: { canManageStore: true }, csrfToken: session.csrfToken, id };
+}
+function setSessionCookie(response, value, maxAge) {
+  response.setHeader("set-cookie",
+    `sdr_demo_session=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${isProduction ? "; Secure" : ""}`);
+}
+async function readForm(request, limit = 4096) {
+  let body = "";
+  let size = 0;
+  for await (const chunk of request) {
+    size += chunk.length;
+    if (size > limit) throw new Error("Form is too large.");
+    body += chunk;
+  }
+  return new URLSearchParams(body);
+}
+function sendJson(response, status, value) {
+  response.writeHead(status, {
+    "content-type": "application/json; charset=utf-8",
+    "cache-control": "no-store",
+    "x-content-type-options": "nosniff"
+  });
+  response.end(JSON.stringify(value));
+}
+function loginPage(message = "") {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SDR demo login</title><style>body{font:16px system-ui;max-width:420px;margin:4rem auto;padding:1rem}label,input,button{display:block;width:100%;box-sizing:border-box;margin:.8rem 0;padding:.7rem}button{cursor:pointer}</style></head><body><h1>Store admin login</h1><p>Local demonstration login. Use the password configured in SDR_DEMO_PASSWORD.</p><p role="alert">${message}</p><form method="post" action="/admin/login"><label>Demo password<input type="password" name="password" required autocomplete="current-password"></label><button type="submit">Sign in</button></form></body></html>`;
 }
 
 const sdr = createSdr({
   schema: storeSchema,
   adapter: createFileAdapter({ directory: dataDirectory })
 });
-
-// Keep the management API on the server. The browser never receives this token.
 const sdrApi = createSdrHandler({ sdr, token: adminToken });
 const admin = createSdrAdmin({
   baseUrl: process.env.SDR_API_URL || `http://127.0.0.1:${port}`,
   token: adminToken
 });
-
-/**
- * IMPORTANT: Replace this demo authorization hook with your framework's
- * authenticated session and permission check before exposing the admin API.
- * The example deliberately denies access until the host app supplies a
- * verified request.session.user.canManageStore value.
- */
 const adminApi = createSdrAdminHandler({
   admin,
-  authorize: async (request) => request.session?.user?.canManageStore === true
+  authorize: async (request) => {
+    if (request.session?.user?.canManageStore !== true) return false;
+    if (["PUT", "DELETE"].includes(request.method)) {
+      const supplied = request.headers["x-csrf-token"];
+      return typeof supplied === "string" && safeEqual(supplied, request.session.csrfToken);
+    }
+    return true;
+  }
 });
 
 const server = createServer(async (request, response) => {
-  const pathname = new URL(request.url, `http://localhost:${port}`).pathname;
+  try {
+    const url = new URL(request.url, `http://localhost:${port}`);
+    const pathname = url.pathname;
+    attachSession(request);
 
-  if (pathname.startsWith("/sdr/admin-api")) {
-    return adminApi(request, response);
-  }
-  if (pathname.startsWith("/sdr/")) {
-    return sdrApi(request, response);
-  }
+    if (pathname === "/admin/login" && request.method === "GET") {
+      response.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
+      return response.end(loginPage());
+    }
+    if (pathname === "/admin/login" && request.method === "POST") {
+      const form = await readForm(request);
+      if (!safeEqual(form.get("password") || "", adminPassword)) {
+        response.writeHead(401, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
+        return response.end(loginPage("Incorrect password."));
+      }
+      const id = randomBytes(32).toString("base64url");
+      const csrfToken = randomBytes(32).toString("base64url");
+      sessions.set(id, { csrfToken, expiresAt: Date.now() + SESSION_TTL_MS });
+      setSessionCookie(response, `${id}.${signSession(id)}`, SESSION_TTL_MS / 1000);
+      response.writeHead(303, { location: "/admin", "cache-control": "no-store" });
+      return response.end();
+    }
+    if (pathname === "/admin/logout" && request.method === "POST") {
+      const supplied = request.headers["x-csrf-token"];
+      if (!request.session || typeof supplied !== "string" || !safeEqual(supplied, request.session.csrfToken)) {
+        return sendJson(response, 403, { error: "Invalid CSRF token." });
+      }
+      sessions.delete(request.session.id);
+      setSessionCookie(response, "", 0);
+      response.writeHead(303, { location: "/admin/login", "cache-control": "no-store" });
+      return response.end();
+    }
+    if (pathname === "/admin/csrf" && request.method === "GET") {
+      if (!request.session) return sendJson(response, 401, { error: "Unauthorized" });
+      return sendJson(response, 200, { csrfToken: request.session.csrfToken });
+    }
+    if (pathname === "/admin" && request.method === "GET") {
+      if (!request.session) {
+        response.writeHead(303, { location: "/admin/login", "cache-control": "no-store" });
+        return response.end();
+      }
+      const html = await readFile(join(here, "admin.html"), "utf8");
+      response.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
+      return response.end(html);
+    }
+    if (pathname === "/sdr/admin-ui.js" && request.method === "GET") {
+      const js = await readFile(join(here, "../../packages/admin-ui/src/index.js"), "utf8");
+      response.writeHead(200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-store" });
+      return response.end(js);
+    }
+    if (pathname === "/sdr/admin-ui.css" && request.method === "GET") {
+      const css = await readFile(join(here, "../../packages/admin-ui/src/styles.css"), "utf8");
+      response.writeHead(200, { "content-type": "text/css; charset=utf-8" });
+      return response.end(css);
+    }
+    if (pathname.startsWith("/sdr/admin-api")) return adminApi(request, response);
+    if (pathname.startsWith("/sdr/")) return sdrApi(request, response);
 
-  if (request.method === "GET" && pathname === "/") {
-    const html = await readFile(join(here, "storefront.html"), "utf8");
-    response.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
-    return response.end(html);
+    if (request.method === "GET" && pathname === "/") {
+      const html = await readFile(join(here, "storefront.html"), "utf8");
+      response.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
+      return response.end(html);
+    }
+    response.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
+    response.end("Not found");
+  } catch (error) {
+    sendJson(response, 500, { error: "Example server error" });
   }
-
-  if (request.method === "GET" && pathname === "/admin") {
-    const html = await readFile(join(here, "admin.html"), "utf8");
-    response.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
-    return response.end(html);
-  }
-
-  response.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
-  response.end("Not found");
 });
 
 server.listen(port, () => {
-  // No secrets are printed.
   console.log(`SDR e-commerce starter listening on http://localhost:${port}`);
   console.log(`Private SDR data directory: ${dataDirectory}`);
 });
