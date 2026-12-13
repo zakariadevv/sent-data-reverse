@@ -6,6 +6,8 @@ if (!csrfResponse.ok) {
   location.assign("/admin/login");
 } else {
   const { csrfToken } = await csrfResponse.json();
+  const logoutToken = document.querySelector('input[name="csrfToken"]');
+  if (logoutToken) logoutToken.value = csrfToken;
   const dashboard = mountSdrAdminUI({
     root,
     apiBase: "/sdr/admin-api",
