@@ -1,0 +1,13 @@
+{
+  "name": "@sdr/redis-storage",
+  "version": "0.1.0",
+  "description": "Optional Redis storage adapter for Sent Data Reverse.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "peerDependencies": {
+    "redis": ">=4"
+  }
+}
