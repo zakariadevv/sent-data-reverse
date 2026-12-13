@@ -136,6 +136,12 @@ test("public SSE stream sends initial public snapshot and later public updates o
     }
     assert.match(received, /event: update/);
     assert.doesNotMatch(received, /site\.enabled|site\.settings/);
+    await request(base, "/sdr/values/site.title", { method: "PUT", body: { value: "Changed live" } });
+    while (!received.includes("Changed live")) {
+      const chunk = await reader.read();
+      received += decoder.decode(chunk.value, { stream: true });
+    }
+    assert.match(received, /Changed live/);
     await reader.cancel();
   });
 });
