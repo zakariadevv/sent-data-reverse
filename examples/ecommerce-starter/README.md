@@ -1,14 +1,6 @@
 # SDR E-commerce Starter
 
-A small existing-style storefront wired to SDR's public content endpoint and schema-driven admin UI.
-
-## What it demonstrates
-
-- The developer registers a strict list of editable store values in `schema.js`.
-- The storefront reads only values explicitly marked `public: true`.
-- Product catalog changes are validated server-side before storage.
-- The admin SDK and SDR bearer token stay on the server.
-- The browser admin UI talks to a same-origin application bridge.
+A runnable local demonstration connecting a storefront, public SDR values, validated product catalog, secure server-side admin SDK, and schema-driven browser dashboard.
 
 ## Run locally
 
@@ -20,46 +12,49 @@ Requires Node.js 20+.
    npm install
    ```
 
-2. Create a strong local secret (at least 32 characters) and export it:
+2. Set three independent secrets (each at least 32 characters, except the demo password which must be at least 16):
 
+   macOS/Linux:
    ```sh
-   # macOS/Linux
    export SDR_ADMIN_TOKEN="$(node -e 'console.log(require("node:crypto").randomBytes(32).toString("hex"))')"
+   export SDR_SESSION_SECRET="$(node -e 'console.log(require("node:crypto").randomBytes(32).toString("hex"))')"
+   export SDR_DEMO_PASSWORD="$(node -e 'console.log(require("node:crypto").randomBytes(24).toString("base64url"))')"
    ```
 
    PowerShell:
-
    ```powershell
    $env:SDR_ADMIN_TOKEN = (node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))")
+   $env:SDR_SESSION_SECRET = (node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))")
+   $env:SDR_DEMO_PASSWORD = (node -e "console.log(require('node:crypto').randomBytes(24).toString('base64url'))")
    ```
 
 3. Start the server:
-
    ```sh
    npm start --workspace @sdr/example-ecommerce-starter
    ```
 
-4. Open `http://localhost:3000` for the storefront.
+4. Open `http://localhost:3000` for the storefront and `http://localhost:3000/admin` for the admin login. Use the password held in `SDR_DEMO_PASSWORD`.
 
-The data directory defaults to `examples/ecommerce-starter/var/sdr-data`. It is intentionally outside the public static files. Set `SDR_DATA_DIR` to a persistent private directory in deployment.
+The demo uses signed, HttpOnly, SameSite=Strict cookies, an in-memory eight-hour session, and a per-session CSRF token required for admin writes. Sessions are cleared on restart. HTTPS and Secure cookies are enabled when `NODE_ENV=production`.
 
-## Finish the admin authentication integration
+## What it demonstrates
 
-The server example deliberately denies admin access unless the host application attaches a verified `request.session.user.canManageStore === true`. This is a clear integration seam, not a production login system.
+- The developer defines editable keys and validation in `schema.js`.
+- Only values explicitly marked `public: true` are returned to the storefront.
+- Product catalog values are validated server-side.
+- The browser dashboard uses a same-origin bridge; the SDR bearer token never reaches browser code.
+- Login, permission check, and CSRF validation are demonstrated in the sample server.
 
-Before enabling the admin page:
+## Production integration checklist
 
-- Add your framework's real login/session middleware before the SDR bridge.
-- Make the session permission check authoritative for every bridge request.
-- Enforce CSRF protection on cookie-authenticated PUT and DELETE requests; pass the matching CSRF header through the dashboard `headers()` callback.
-- Add rate limiting, audit logging, secure cookie settings, and HTTPS at the host application.
-- Bundle `admin-entry.js` with your frontend build and serve its output at the path used by `admin.html`. Serve the admin UI stylesheet from the `@sdr/admin-ui` package as `/admin-ui.css` or adjust the link.
-- Do not expose `SDR_ADMIN_TOKEN` to browser code or public environment variables.
+This local demonstration is intentionally small. Before production use:
 
-The admin bridge uses `SDR_API_URL` if set; otherwise it targets the local server. If the SDR API is hosted separately, configure the URL and network access accordingly.
+- Replace the in-memory demo session store and single demo password with your application's established identity provider and durable session system.
+- Add account management, password hashing, MFA where appropriate, session revocation, rate limiting and audit logs.
+- Configure HTTPS, secure cookies, trusted proxy handling and CSRF/origin checks for your deployment.
+- Use a durable private storage adapter. The included JSON file adapter requires a persistent writable filesystem and is not durable on ephemeral serverless storage.
+- Never expose `SDR_ADMIN_TOKEN` or `SDR_SESSION_SECRET` in browser code or public environment variables.
 
-## Deployment note
+For Vercel, Cloudflare, and other immutable/serverless deployments, use a durable external storage adapter or Git-backed publishing adapter; SDR does not directly rewrite deployed static files.
 
-The included JSON file adapter requires a persistent writable filesystem. Do not use it as-is on ephemeral serverless storage or assume it can rewrite immutable deployment files. For Vercel, Cloudflare, and similar platforms, configure a durable external storage adapter or a Git-backed publishing adapter appropriate to the deployment model.
-
-This is an integration example, not a complete checkout/payment system, inventory engine, authentication provider, or production-ready store.
+This is an integration starter, not a complete checkout, payment, inventory, or production authentication product.
