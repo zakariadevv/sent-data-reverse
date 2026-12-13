@@ -38,11 +38,39 @@ sent-data-reverse/
 │   ├── VISION.md
 │   └── ARCHITECTURE.md
 ├── packages/
-│   └── (implementation packages will be added after the contracts are defined)
+│   └── core/
+│       ├── src/
+│       │   ├── index.js
+│       │   └── file-adapter.js
+│       └── test/
 ├── .gitignore
 ├── LICENSE
 └── README.md
 ```
+
+## Current core usage
+
+The core registry can use the local JSON file adapter:
+
+```js
+import { createSdr } from "@sdr/core";
+import { createFileAdapter } from "@sdr/core/file-adapter";
+
+const sdr = createSdr({
+  schema: {
+    "store.title": { type: "string", default: "My store", maxLength: 80 }
+  },
+  adapter: createFileAdapter({
+    // Keep this directory private and outside the public web root.
+    directory: "./var/sdr-data"
+  })
+});
+
+await sdr.setValue("store.title", "Summer collection");
+console.log(await sdr.value("store.title"));
+```
+
+The file adapter stores JSON values in safely encoded filenames, uses private file permissions, and atomically replaces individual files. It is intended for a persistent server filesystem. It does not provide cross-process notifications, multi-key transactions, distributed locking, or durability on ephemeral serverless filesystems. Back up the data directory using your host's normal backup process.
 
 ## Development approach
 
