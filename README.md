@@ -38,7 +38,7 @@ sent-data-reverse/
 │   ├── VISION.md
 │   └── ARCHITECTURE.md
 ├── packages/
-│   └── core/
+│   ├── client/\n│   │   ├── src/index.js\n│   │   └── test/\n│   └── core/
 │       ├── src/
 │       │   ├── index.js
 │       │   └── file-adapter.js
@@ -119,3 +119,43 @@ server.listen(3000);
 All routes require an `Authorization: Bearer <token>` header. The token must contain at least 32 characters. Routes are `GET /sdr/schema`, `GET /sdr/values`, `GET /sdr/values/:key`, `PUT /sdr/values/:key` with a JSON `{ "value": ... }` body, and `DELETE /sdr/values/:key` to restore the schema default. The default request-body limit is 64 KiB.
 
 Deploy behind HTTPS, keep the token server-side, and never embed it in browser JavaScript. The handler does not enable CORS or provide user accounts, roles, token rotation, rate limiting, or audit logs. Those are deployment/application responsibilities before exposing an admin panel to multiple users.
+
+
+## Browser SDK: public website bindings
+
+The `@sdr/client` package connects existing DOM elements to values that the developer has explicitly marked public. Public visibility is **opt-in**; every schema key is private unless `public: true` is set.
+
+```js
+import { connectSdr } from "@sdr/client";
+
+// HTML: <h1 data-sdr="site.title">Fallback title</h1>
+const sdrClient = connectSdr({
+  endpoint: "/sdr/public/values",
+  pollInterval: 15_000 // optional; 0 disables polling
+});
+
+// Optional: stop polling when the page/app is torn down.
+sdrClient.stop();
+```
+
+Register the key on the server:
+
+```js
+schema: {
+  "site.title": {
+    type: "string",
+    default: "My website",
+    maxLength: 80,
+    public: true
+  },
+  "admin.contactEmail": {
+    type: "string",
+    default: "owner@example.test"
+    // private by default
+  }
+}
+```
+
+The read-only `GET /sdr/public/values` route returns only opted-in values and requires no admin credential. The browser SDK sends no bearer token, writes text using `textContent`, and restricts attribute bindings to a safe allowlist. Use `data-sdr-attr="title"` or `aria-label` for supported attributes. It deliberately does not support arbitrary HTML, event handlers, or URL attributes.
+
+This is a simple initial-fetch/optional-polling client, not push-based real-time synchronization. The endpoint contains public website content: never mark secrets, personal data, internal settings, or authorization data as public. The authenticated management API remains server-side only.
