@@ -27,6 +27,7 @@ export function connectSdr({
   root = globalThis.document,
   fetchImpl = globalThis.fetch,
   pollInterval = 0,
+  maxRetryInterval = 60_000,
   onUpdate = () => {},
   onError = () => {}
 } = {}) {
@@ -37,22 +38,30 @@ export function connectSdr({
   if (!Number.isFinite(pollInterval) || pollInterval < 0) {
     throw new TypeError("pollInterval must be a non-negative number.");
   }
+  if (!Number.isFinite(maxRetryInterval) || maxRetryInterval < pollInterval) {
+    throw new TypeError("maxRetryInterval must be a finite number greater than or equal to pollInterval.");
+  }
 
   let stopped = false;
   let timer;
   let inFlight;
+  let controller;
   let lastSnapshot;
+  let nextDelay = pollInterval;
 
   async function refresh() {
     if (stopped) return {};
     if (inFlight) return inFlight;
+    controller = typeof AbortController === "function" ? new AbortController() : undefined;
     inFlight = (async () => {
       const response = await fetchImpl(endpoint, {
         method: "GET",
         headers: { accept: "application/json" },
         credentials: "omit",
-        cache: "no-store"
+        cache: "no-store",
+        ...(controller ? { signal: controller.signal } : {})
       });
+      if (stopped) return {};
       if (!response.ok) throw new Error(`SDR public request failed: ${response.status}`);
       const payload = await response.json();
       if (!payload || !payload.values || typeof payload.values !== "object" || Array.isArray(payload.values)) {
@@ -61,6 +70,7 @@ export function connectSdr({
       for (const element of root.querySelectorAll("[data-sdr]")) {
         try { readBinding(element, payload.values); } catch (error) { onError(error); }
       }
+      if (stopped) return {};
       const snapshot = JSON.stringify(payload.values);
       if (snapshot !== lastSnapshot) {
         lastSnapshot = snapshot;
@@ -68,8 +78,19 @@ export function connectSdr({
       }
       return payload.values;
     })();
-    try { return await inFlight; }
-    finally { inFlight = undefined; }
+    try {
+      const values = await inFlight;
+      if (!stopped) nextDelay = pollInterval;
+      return values;
+    } catch (error) {
+      if (!stopped && pollInterval > 0) {
+        nextDelay = Math.min(Math.max(pollInterval, nextDelay * 2), maxRetryInterval);
+      }
+      throw error;
+    } finally {
+      inFlight = undefined;
+      controller = undefined;
+    }
   }
 
   function schedule() {
@@ -77,7 +98,7 @@ export function connectSdr({
     timer = setTimeout(async () => {
       try { await refresh(); } catch (error) { onError(error); }
       schedule();
-    }, pollInterval);
+    }, nextDelay);
   }
 
   const ready = refresh().then((values) => {
@@ -95,6 +116,7 @@ export function connectSdr({
     stop() {
       stopped = true;
       if (timer !== undefined) clearTimeout(timer);
+      controller?.abort();
     }
   });
 }
