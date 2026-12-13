@@ -209,3 +209,27 @@ server.listen(3000);
 ```
 
 The bridge provides `GET /sdr/admin-api/schema`, `GET /sdr/admin-api/values`, and per-key GET/PUT/DELETE routes. Its authorization callback is called for every matching request. It does not create users, sessions, roles, CSRF defenses, or rate limits. Do not use a placeholder authorization callback in production; connect it to the application's established identity system and protect cookie-authenticated writes against CSRF. The bridge does not enable CORS.
+
+
+## Browser admin dashboard
+
+The `@sdr/admin-ui` package provides a small schema-driven browser interface. It renders string, number, boolean, object, and array fields from the registered schema, and supports saving or resetting each value through the authenticated application bridge.
+
+Install/use the package in your frontend bundle and mount it only on a page already protected by your application's login and authorization:
+
+```js
+import { mountSdrAdminUI } from "@sdr/admin-ui";
+import "@sdr/admin-ui/styles.css";
+
+const dashboard = mountSdrAdminUI({
+  root: document.querySelector("#sdr-dashboard"),
+  apiBase: "/sdr/admin-api",
+  // Supply your framework's CSRF header when cookie-authenticated writes require it.
+  headers: () => ({ "x-csrf-token": readCsrfToken() })
+});
+
+// When leaving the page/component:
+// dashboard.destroy();
+```
+
+The dashboard uses same-origin credentials and never accepts or stores an SDR bearer token. The application bridge must be mounted on the server and its `authorize` callback must check the real user session and permissions on every request. The host application must also enforce CSRF protection for cookie-authenticated writes. Object and array values are edited as JSON. This is a functional starter UI, not a complete identity provider, multi-user role system, audit log, or production visual design system.
