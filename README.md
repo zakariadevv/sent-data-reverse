@@ -180,3 +180,32 @@ await admin.resetValue("site.title");
 ```
 
 Keep `SDR_ADMIN_TOKEN` in server environment variables or a secrets manager. Never bundle this package or its token into browser JavaScript, public configuration, or client-side environment variables. Put the admin interface behind your application's own login/session and authorization layer; this SDK is an API client, not a user identity or role-management system.
+
+
+## Authenticated application bridge for an admin UI
+
+The `@sdr/admin/http-handler` export lets an application expose a same-origin JSON API to its admin frontend without placing the SDR bearer token in the browser. The host application remains responsible for login, sessions, CSRF protection where cookie authentication is used, and role/permission checks.
+
+```js
+import { createServer } from "node:http";
+import { createSdrAdmin } from "@sdr/admin";
+import { createSdrAdminHandler } from "@sdr/admin/http-handler";
+
+const admin = createSdrAdmin({
+  baseUrl: process.env.SDR_API_URL,
+  token: process.env.SDR_ADMIN_TOKEN
+});
+
+const server = createServer(createSdrAdminHandler({
+  admin,
+  // Replace with your framework's real session + permission check.
+  authorize: async (request) => {
+    const session = await getYourApplicationSession(request);
+    return Boolean(session?.user?.canManageSite);
+  }
+}));
+
+server.listen(3000);
+```
+
+The bridge provides `GET /sdr/admin-api/schema`, `GET /sdr/admin-api/values`, and per-key GET/PUT/DELETE routes. Its authorization callback is called for every matching request. It does not create users, sessions, roles, CSRF defenses, or rate limits. Do not use a placeholder authorization callback in production; connect it to the application's established identity system and protect cookie-authenticated writes against CSRF. The bridge does not enable CORS.
