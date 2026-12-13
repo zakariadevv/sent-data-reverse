@@ -11,7 +11,7 @@
     <h1>Store management</h1>
     <p>Changes are validated and saved by SDR. Refresh the storefront to see published values.</p>
     <form method="post" action="/admin/logout">
-      <button type="submit" id="logout">Sign out</button>
+      <input type="hidden" name="csrfToken" value=""><button type="submit" id="logout">Sign out</button>
     </form>
     <div id="sdr-dashboard"></div>
   </main>
