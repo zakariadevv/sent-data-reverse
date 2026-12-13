@@ -1,0 +1,16 @@
+{
+  "name": "@sdr/core",
+  "version": "0.1.0",
+  "description": "Schema registry and validated managed values for Sent Data Reverse.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
