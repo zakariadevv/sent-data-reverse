@@ -233,3 +233,8 @@ const dashboard = mountSdrAdminUI({
 ```
 
 The dashboard uses same-origin credentials and never accepts or stores an SDR bearer token. The application bridge must be mounted on the server and its `authorize` callback must check the real user session and permissions on every request. The host application must also enforce CSRF protection for cookie-authenticated writes. Object and array values are edited as JSON. This is a functional starter UI, not a complete identity provider, multi-user role system, audit log, or production visual design system.
+
+
+## Try the integrated e-commerce starter
+
+A runnable example that connects a storefront, public SDR values, product catalog validation, the server-side Admin SDK, and the schema-driven admin dashboard is available in [examples/ecommerce-starter](examples/ecommerce-starter/README.md). It demonstrates the authentication integration boundary explicitly; connect your own session and CSRF middleware before enabling admin writes.
