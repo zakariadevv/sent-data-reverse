@@ -1,0 +1,76 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { createSdrAdminHandler } from "../src/http-handler.js";
+
+const values = { "site.title": "Hello", "site.enabled": true };
+const admin = {
+  async getSchema() { return { "site.title": { type: "string" } }; },
+  async getValues() { return structuredClone(values); },
+  async getValue(key) { if (!Object.hasOwn(values, key)) { const e = new Error("Unknown key"); e.status = 404; throw e; } return values[key]; },
+  async setValue(key, value) { if (!Object.hasOwn(values, key)) { const e = new Error("Unknown key"); e.status = 404; throw e; } values[key] = value; return value; },
+  async resetValue(key) { if (!Object.hasOwn(values, key)) { const e = new Error("Unknown key"); e.status = 404; throw e; } values[key] = key === "site.title" ? "Hello" : true; return values[key]; }
+};
+
+async function withServer(handler, run) {
+  const server = createServer(handler);
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try { await run(base); }
+  finally { await new Promise((resolve, reject) => server.close((e) => e ? reject(e) : resolve())); }
+}
+
+test("requires host application authorization for every route", async () => {
+  let checks = 0;
+  const handler = createSdrAdminHandler({ admin, authorize: async () => { checks++; return false; } });
+  await withServer(handler, async (base) => {
+    assert.equal((await fetch(base + "/sdr/admin-api/schema")).status, 401);
+    assert.equal((await fetch(base + "/sdr/admin-api/values/site.title", { method: "PUT", body: JSON.stringify({ value: "No" }) })).status, 401);
+    assert.equal(checks, 2);
+  });
+});
+
+test("serves schema and values after host authorization", async () => {
+  const handler = createSdrAdminHandler({ admin, authorize: async (request) => request.headers.cookie === "session=valid" });
+  await withServer(handler, async (base) => {
+    const response = await fetch(base + "/sdr/admin-api/schema", { headers: { cookie: "session=valid" } });
+    assert.equal(response.status, 200);
+    assert.deepEqual((await response.json()).schema, { "site.title": { type: "string" } });
+    assert.equal(response.headers.get("cache-control"), "no-store");
+  });
+});
+
+test("supports update, read and reset without exposing an SDR token", async () => {
+  const handler = createSdrAdminHandler({ admin, authorize: async () => true });
+  await withServer(handler, async (base) => {
+    const update = await fetch(base + "/sdr/admin-api/values/site.title", {
+      method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ value: "Changed" })
+    });
+    assert.equal((await update.json()).value, "Changed");
+    const read = await fetch(base + "/sdr/admin-api/values/site.title");
+    assert.equal((await read.json()).value, "Changed");
+    const reset = await fetch(base + "/sdr/admin-api/values/site.title", { method: "DELETE" });
+    assert.equal((await reset.json()).value, "Hello");
+  });
+});
+
+test("validates input, limits body size, and maps upstream errors", async () => {
+  const handler = createSdrAdminHandler({ admin, authorize: async () => true, maxBodyBytes: 16 });
+  await withServer(handler, async (base) => {
+    const missing = await fetch(base + "/sdr/admin-api/values/site.title", {
+      method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ other: 1 })
+    });
+    assert.equal(missing.status, 400);
+    const large = await fetch(base + "/sdr/admin-api/values/site.title", {
+      method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ value: "a".repeat(100) })
+    });
+    assert.equal(large.status, 413);
+    const unknown = await fetch(base + "/sdr/admin-api/values/missing");
+    assert.equal(unknown.status, 404);
+  });
+});
+
+test("validates handler configuration", () => {
+  assert.throws(() => createSdrAdminHandler({ admin, authorize: true }), /authorize/);
+  assert.throws(() => createSdrAdminHandler({ admin, authorize() {}, basePath: "/bad/" }), /basePath/);
+});
