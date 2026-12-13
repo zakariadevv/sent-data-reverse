@@ -159,3 +159,24 @@ schema: {
 The read-only `GET /sdr/public/values` route returns only opted-in values and requires no admin credential. The browser SDK sends no bearer token, writes text using `textContent`, and restricts attribute bindings to a safe allowlist. Use `data-sdr-attr="title"` or `aria-label` for supported attributes. It deliberately does not support arbitrary HTML, event handlers, or URL attributes.
 
 This is a simple initial-fetch/optional-polling client, not push-based real-time synchronization. The endpoint contains public website content: never mark secrets, personal data, internal settings, or authorization data as public. The authenticated management API remains server-side only.
+
+
+## Server-side Admin SDK
+
+Use `@sdr/admin` only in trusted server-side code. It wraps the authenticated management API and supports reading schema/current values, updating a key, and resetting a key to its default.
+
+```js
+import { createSdrAdmin } from "@sdr/admin";
+
+const admin = createSdrAdmin({
+  baseUrl: process.env.SDR_API_URL,
+  token: process.env.SDR_ADMIN_TOKEN
+});
+
+const schema = await admin.getSchema();
+const values = await admin.getValues();
+await admin.setValue("site.title", "New title");
+await admin.resetValue("site.title");
+```
+
+Keep `SDR_ADMIN_TOKEN` in server environment variables or a secrets manager. Never bundle this package or its token into browser JavaScript, public configuration, or client-side environment variables. Put the admin interface behind your application's own login/session and authorization layer; this SDK is an API client, not a user identity or role-management system.
