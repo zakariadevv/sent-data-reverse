@@ -270,3 +270,28 @@ The separate `@sdr/redis-transport` package adapts connected node-redis v4+ publ
 Install `@sdr/redis-transport` and `redis` in the server application, create two connected Redis clients (typically a publisher and a duplicated subscriber), and pass them to `createRedisTransport({ publisher, subscriber })`. Compose that transport with `createSharedAdapter({ storage, transport })`, where `storage` is still a durable shared storage implementation. See [the Redis transport guide](packages/redis-transport/README.md) for a complete example.
 
 Redis Pub/Sub is transient: disconnected subscribers can miss messages. Treat shared storage as the source of truth and add reconciliation or a durable messaging system if your application cannot tolerate missed notifications. The application owns Redis client connection and shutdown.
+
+
+## Optional Redis storage adapter
+
+The separate `@sdr/redis-storage` package implements the shared storage contract with a connected node-redis v4+ client. Install it alongside `redis` in your server application. It stores JSON values under a configurable key prefix and supports `get`, `set`, and `delete`.
+
+```js
+import { createSdr } from "@sdr/core";
+import { createSharedAdapter } from "@sdr/core/shared-adapter";
+import { createRedisStorage } from "@sdr/redis-storage";
+import { createRedisTransport } from "@sdr/redis-transport";
+
+const storage = createRedisStorage({ client: redisClient, prefix: "my-site:sdr:" });
+const transport = createRedisTransport({
+  publisher: redisPublisher,
+  subscriber: redisSubscriber
+});
+
+const sdr = createSdr({
+  schema,
+  adapter: createSharedAdapter({ storage, transport })
+});
+```
+
+Use a connected Redis client for storage and a dedicated duplicated subscriber connection for Pub/Sub. The application owns all connections and their shutdown. Configure Redis persistence, backups, access control, and network security to meet your durability and security requirements; this adapter alone does not configure them. Redis Pub/Sub remains transient and is not a durable event log.
