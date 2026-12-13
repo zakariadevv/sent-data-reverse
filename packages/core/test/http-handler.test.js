@@ -1,0 +1,110 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { createSdr } from "../src/index.js";
+import { createSdrHandler } from "../src/http-handler.js";
+
+const TOKEN = "test-token-with-at-least-thirty-two-characters";
+
+async function withServer(run, options = {}) {
+  const sdr = createSdr({
+    schema: {
+      "site.title": { type: "string", default: "Hello", maxLength: 20 },
+      "site.enabled": { type: "boolean", default: true },
+      "site.links": { type: "array", default: [] },
+      "site.settings": { type: "object", default: { theme: "light" } }
+    },
+    adapter: new MapAdapter()
+  });
+  const server = createServer(createSdrHandler({ sdr, token: TOKEN, ...options }));
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  try {
+    await run(`http://127.0.0.1:${address.port}`);
+  } finally {
+    await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+}
+
+class MapAdapter {
+  constructor() { this.store = new Map(); }
+  async get(key) { return this.store.has(key) ? structuredClone(this.store.get(key)) : undefined; }
+  async set(key, value) { this.store.set(key, structuredClone(value)); }
+  async delete(key) { this.store.delete(key); }
+}
+
+async function request(base, route, { method = "GET", token = TOKEN, body } = {}) {
+  return fetch(base + route, {
+    method,
+    headers: {
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+      ...(body !== undefined ? { "content-type": "application/json" } : {})
+    },
+    body: body === undefined ? undefined : JSON.stringify(body)
+  });
+}
+
+test("rejects unauthenticated and incorrect bearer tokens", async () => {
+  await withServer(async (base) => {
+    assert.equal((await request(base, "/sdr/values", { token: null })).status, 401);
+    assert.equal((await request(base, "/sdr/values", { token: "incorrect-token" })).status, 401);
+  });
+});
+
+test("reads schema and current values", async () => {
+  await withServer(async (base) => {
+    const schema = await request(base, "/sdr/schema");
+    assert.equal(schema.status, 200);
+    assert.equal((await schema.json()).schema["site.title"].default, "Hello");
+    const values = await request(base, "/sdr/values");
+    assert.deepEqual((await values.json()).values, {
+      "site.title": "Hello",
+      "site.enabled": true,
+      "site.links": [],
+      "site.settings": { theme: "light" }
+    });
+  });
+});
+
+test("updates a registered value and resets it to default", async () => {
+  await withServer(async (base) => {
+    const update = await request(base, "/sdr/values/site.title", { method: "PUT", body: { value: "Updated" } });
+    assert.equal(update.status, 200);
+    assert.equal((await update.json()).value, "Updated");
+    const reset = await request(base, "/sdr/values/site.title", { method: "DELETE" });
+    assert.equal(reset.status, 200);
+    assert.equal((await reset.json()).value, "Hello");
+  });
+});
+
+test("rejects unknown keys and invalid values without writing", async () => {
+  await withServer(async (base) => {
+    assert.equal((await request(base, "/sdr/values/not-registered", { method: "PUT", body: { value: "x" } })).status, 404);
+    assert.equal((await request(base, "/sdr/values/site.enabled", { method: "PUT", body: { value: "yes" } })).status, 400);
+    const current = await request(base, "/sdr/values/site.enabled");
+    assert.equal((await current.json()).value, true);
+  });
+});
+
+test("validates request JSON and body size", async () => {
+  await withServer(async (base) => {
+    const missing = await request(base, "/sdr/values/site.title", { method: "PUT", body: { other: 1 } });
+    assert.equal(missing.status, 400);
+    const malformed = await fetch(base + "/sdr/values/site.title", {
+      method: "PUT",
+      headers: { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" },
+      body: "{bad"
+    });
+    assert.equal(malformed.status, 400);
+  });
+  await withServer(async (base) => {
+    const large = await request(base, "/sdr/values/site.title", { method: "PUT", body: { value: "x".repeat(200) } });
+    assert.equal(large.status, 413);
+  }, { maxBodyBytes: 32 });
+});
+
+test("rejects weak secrets and invalid body limits", () => {
+  const sdr = createSdr({ schema: { x: { type: "string", default: "x" } }, adapter: new MapAdapter() });
+  assert.throws(() => createSdrHandler({ sdr, token: "short" }), /at least 32/);
+  assert.throws(() => createSdrHandler({ sdr, token: TOKEN, maxBodyBytes: 0 }), /positive integer/);
+});
