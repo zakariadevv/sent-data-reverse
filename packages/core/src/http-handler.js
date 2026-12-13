@@ -1,0 +1,127 @@
+import { timingSafeEqual } from "node:crypto";
+
+const DEFAULT_BODY_LIMIT = 64 * 1024;
+
+function send(response, status, payload) {
+  response.writeHead(status, {
+    "content-type": "application/json; charset=utf-8",
+    "cache-control": "no-store",
+    "x-content-type-options": "nosniff"
+  });
+  response.end(JSON.stringify(payload));
+}
+
+function isAuthorized(request, token) {
+  const header = request.headers.authorization;
+  if (typeof header !== "string" || !header.startsWith("Bearer ")) return false;
+  const supplied = Buffer.from(header.slice(7), "utf8");
+  const expected = Buffer.from(token, "utf8");
+  return supplied.length === expected.length && timingSafeEqual(supplied, expected);
+}
+
+async function readJson(request, maxBodyBytes) {
+  let body = "";
+  for await (const chunk of request) {
+    body += chunk;
+    if (Buffer.byteLength(body, "utf8") > maxBodyBytes) {
+      const error = new Error("Request body is too large.");
+      error.statusCode = 413;
+      throw error;
+    }
+  }
+  try {
+    return JSON.parse(body);
+  } catch {
+    const error = new Error("Request body must be valid JSON.");
+    error.statusCode = 400;
+    throw error;
+  }
+}
+
+/**
+ * Creates a Node.js HTTP request handler for the SDR registry.
+ *
+ * Routes (all require Authorization: Bearer <token>):
+ * GET    /sdr/schema
+ * GET    /sdr/values
+ * GET    /sdr/values/:key
+ * PUT    /sdr/values/:key   with JSON body { "value": ... }
+ * DELETE /sdr/values/:key
+ *
+ * Mount behind HTTPS. Keep the token secret and use a distinct token per
+ * deployment. This handler intentionally does not enable browser CORS.
+ */
+export function createSdrHandler({ sdr, token, maxBodyBytes = DEFAULT_BODY_LIMIT }) {
+  if (!sdr || typeof sdr.getSchema !== "function" ||
+      typeof sdr.values !== "function" || typeof sdr.value !== "function" ||
+      typeof sdr.setValue !== "function" || typeof sdr.deleteOverride !== "function") {
+    throw new TypeError("sdr must be a registry returned by createSdr().");
+  }
+  if (typeof token !== "string" || token.length < 32) {
+    throw new TypeError("token must be a secret string of at least 32 characters.");
+  }
+  if (!Number.isInteger(maxBodyBytes) || maxBodyBytes < 1) {
+    throw new TypeError("maxBodyBytes must be a positive integer.");
+  }
+
+  return async function sdrHandler(request, response) {
+    if (!isAuthorized(request, token)) {
+      response.setHeader("www-authenticate", "Bearer");
+      return send(response, 401, { error: "Unauthorized" });
+    }
+
+    let pathname;
+    try {
+      pathname = new URL(request.url, "http://sdr.local").pathname;
+    } catch {
+      return send(response, 400, { error: "Invalid request URL" });
+    }
+
+    if (pathname === "/sdr/schema" && request.method === "GET") {
+      return send(response, 200, { schema: sdr.getSchema() });
+    }
+    if (pathname === "/sdr/values" && request.method === "GET") {
+      return send(response, 200, { values: await sdr.values() });
+    }
+
+    const match = pathname.match(/^\/sdr\/values\/([^/]+)$/);
+    if (!match) return send(response, 404, { error: "Not found" });
+
+    let key;
+    try {
+      key = decodeURIComponent(match[1]);
+    } catch {
+      return send(response, 400, { error: "Invalid key encoding" });
+    }
+
+    try {
+      if (request.method === "GET") {
+        return send(response, 200, { key, value: await sdr.value(key) });
+      }
+      if (request.method === "PUT") {
+        const body = await readJson(request, maxBodyBytes);
+        if (!body || typeof body !== "object" ||
+            Array.isArray(body) || !Object.hasOwn(body, "value")) {
+          return send(response, 400, { error: 'JSON body must contain a "value" property.' });
+        }
+        const value = await sdr.setValue(key, body.value);
+        return send(response, 200, { key, value });
+      }
+      if (request.method === "DELETE") {
+        const value = await sdr.deleteOverride(key);
+        return send(response, 200, { key, value, reset: true });
+      }
+      response.setHeader("allow", "GET, PUT, DELETE");
+      return send(response, 405, { error: "Method not allowed" });
+    } catch (error) {
+      if (error instanceof RangeError && error.message.startsWith("Unknown managed key:")) {
+        return send(response, 404, { error: error.message });
+      }
+      if (error.statusCode === 413) return send(response, 413, { error: error.message });
+      if (error instanceof TypeError || error instanceof RangeError) {
+        return send(response, 400, { error: error.message });
+      }
+      return send(response, 500, { error: "Internal SDR error" });
+    }
+  };
+}
