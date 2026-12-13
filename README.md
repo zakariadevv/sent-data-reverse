@@ -130,8 +130,8 @@ import { connectSdr } from "@sdr/client";
 
 // HTML: <h1 data-sdr="site.title">Fallback title</h1>
 const sdrClient = connectSdr({
-  endpoint: "/sdr/public/values",
-  pollInterval: 5_000, // optional; 0 disables polling
+  transport: "sse", // instant updates through Server-Sent Events
+  // Or omit transport and use pollInterval: 5_000 for polling
   onUpdate: (publicValues) => renderYourDynamicContent(publicValues)
 });
 
@@ -159,7 +159,7 @@ schema: {
 
 The read-only `GET /sdr/public/values` route returns only opted-in values and requires no admin credential. The browser SDK sends no bearer token, writes text using `textContent`, and restricts attribute bindings to a safe allowlist. Use `data-sdr-attr="title"` or `aria-label` for supported attributes. It deliberately does not support arbitrary HTML, event handlers, or URL attributes.
 
-The client can call `onUpdate(values)` on the first fetch and whenever the public values change. Polling is sequential (no overlapping fetches) and defaults to disabled. The Node handler also exposes `GET /sdr/public/events` as a Server-Sent Events (SSE) stream. It sends an initial public snapshot and subsequent snapshots after in-process registry changes; browsers can consume it with the native `EventSource` API. The endpoint contains public website content: never mark secrets, personal data, internal settings, or authorization data as public. The authenticated management API remains server-side only. The local file adapter does not broadcast changes between processes or machines, so SSE is immediate only for changes observed by the same running registry instance; multi-instance deployments need a shared pub/sub-capable adapter or another propagation layer.
+The client can call `onUpdate(values)` on the first fetch and whenever the public values change. Polling is sequential (no overlapping fetches) and defaults to disabled. Set `transport: "sse"` to use the native `EventSource` API with `GET /sdr/public/events`; the client applies the initial public snapshot and subsequent snapshots, and closes the stream when `stop()` is called. EventSource automatically retries interrupted connections. The default `transport: "poll"` preserves the fetch-based behavior. The endpoint contains public website content: never mark secrets, personal data, internal settings, or authorization data as public. The authenticated management API remains server-side only. The local file adapter does not broadcast changes between processes or machines, so SSE is immediate only for changes observed by the same running registry instance; multi-instance deployments need a shared pub/sub-capable adapter or another propagation layer.
 
 
 ## Server-side Admin SDK
