@@ -21,13 +21,20 @@ function isAuthorized(request, token) {
 
 async function readJson(request, maxBodyBytes) {
   let body = "";
+  let receivedBytes = 0;
+  let tooLarge = false;
   for await (const chunk of request) {
-    body += chunk;
-    if (Buffer.byteLength(body, "utf8") > maxBodyBytes) {
-      const error = new Error("Request body is too large.");
-      error.statusCode = 413;
-      throw error;
+    receivedBytes += chunk.length;
+    if (receivedBytes > maxBodyBytes) {
+      tooLarge = true;
+      continue;
     }
+    body += chunk;
+  }
+  if (tooLarge) {
+    const error = new Error("Request body is too large.");
+    error.statusCode = 413;
+    throw error;
   }
   try {
     return JSON.parse(body);
