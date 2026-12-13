@@ -14,7 +14,7 @@ function validateDefinition(key, definition) {
   if (!SUPPORTED_TYPES.has(definition.type)) {
     throw new TypeError(`Unsupported type for "${key}".`);
   }
-  if (typeof definition.default !== definition.type || definition.default === null) {
+  if (!matchesType(definition.default, definition.type)) {
     throw new TypeError(`Default for "${key}" must match type "${definition.type}".`);
   }
   if (definition.type === "number" && !Number.isFinite(definition.default)) {
