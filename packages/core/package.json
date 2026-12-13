@@ -5,7 +5,8 @@
   "license": "MIT",
   "type": "module",
   "exports": {
-    ".": "./src/index.js"
+    ".": "./src/index.js",
+    "./file-adapter": "./src/file-adapter.js"
   },
   "scripts": {
     "test": "node --test"
