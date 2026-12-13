@@ -59,3 +59,13 @@ Persisted values are overrides. If no override exists, the core returns the regi
 ## Consistency
 
 An adapter must state whether it supports atomic single-key writes, cross-process notifications, transactions, and durable persistence. The core must not imply guarantees that the adapter does not provide.
+
+## Local JSON file adapter
+
+The first storage implementation is available from `@sdr/core/file-adapter`.
+
+- Each managed key maps to a base64url-encoded JSON filename; raw keys are never used as filesystem paths.
+- Writes use a unique temporary file, restrictive file mode, file sync, and rename to replace one value atomically on filesystems that support atomic rename.
+- The configured directory must be private and outside the public web root.
+- This adapter is intended for a persistent local server filesystem. Ephemeral serverless filesystems are not durable storage.
+- It currently provides no cross-process change notifications, distributed locking, multi-key transactions, or remote replication.
