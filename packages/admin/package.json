@@ -5,7 +5,8 @@
   "license": "MIT",
   "type": "module",
   "exports": {
-    ".": "./src/index.js"
+    ".": "./src/index.js",
+    "./http-handler": "./src/http-handler.js"
   },
   "scripts": {
     "test": "node --test"
