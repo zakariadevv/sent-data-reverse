@@ -13,6 +13,6 @@
   ],
   "scripts": {
     "test": "node --test packages/*/test/*.test.js",
-    "check": "node --check packages/core/src/index.js && node --check packages/core/src/file-adapter.js && node --check packages/core/src/http-handler.js && node --check packages/client/src/index.js && node --check packages/admin/src/index.js"
+    "check": "node --check packages/core/src/index.js && node --check packages/core/src/file-adapter.js && node --check packages/core/src/http-handler.js && node --check packages/client/src/index.js && node --check packages/admin/src/index.js && node --check packages/admin/src/http-handler.js"
   }
 }
