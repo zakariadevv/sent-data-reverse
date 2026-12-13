@@ -1,0 +1,16 @@
+{
+  "name": "@sdr/admin-ui",
+  "version": "0.1.0",
+  "description": "Schema-driven browser dashboard for an application-authenticated SDR admin bridge.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
