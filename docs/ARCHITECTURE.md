@@ -69,3 +69,7 @@ The first storage implementation is available from `@sdr/core/file-adapter`.
 - The configured directory must be private and outside the public web root.
 - This adapter is intended for a persistent local server filesystem. Ephemeral serverless filesystems are not durable storage.
 - It currently provides no cross-process change notifications, distributed locking, multi-key transactions, or remote replication.
+
+## Management API security boundary
+
+The optional Node HTTP handler is a server-side management interface. It requires a bearer secret of at least 32 characters, compares tokens with a timing-safe comparison, disables caching, limits JSON request bodies, and exposes only schema-registered keys through the core registry. It does not implement multi-user identity, role-based access control, token rotation, rate limiting, audit history, or CORS. Deploy behind HTTPS and keep the token out of browser bundles. A production multi-user admin panel needs an identity and authorization layer in front of this handler.
