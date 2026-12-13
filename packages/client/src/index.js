@@ -28,6 +28,9 @@ export function connectSdr({
   fetchImpl = globalThis.fetch,
   pollInterval = 0,
   maxRetryInterval = 60_000,
+  transport = "poll",
+  eventsEndpoint = "/sdr/public/events",
+  eventSourceImpl = globalThis.EventSource,
   onUpdate = () => {},
   onError = () => {}
 } = {}) {
@@ -35,6 +38,10 @@ export function connectSdr({
     throw new TypeError("root must support querySelectorAll().");
   }
   if (typeof fetchImpl !== "function") throw new TypeError("fetchImpl must be a function.");
+  if (!["poll", "sse"].includes(transport)) throw new TypeError("transport must be \\"poll\\" or \\"sse\\".");
+  if (transport === "sse" && typeof eventSourceImpl !== "function") {
+    throw new TypeError("SSE transport requires an EventSource implementation.");
+  }
   if (!Number.isFinite(pollInterval) || pollInterval < 0) {
     throw new TypeError("pollInterval must be a non-negative number.");
   }
@@ -99,6 +106,59 @@ export function connectSdr({
       try { await refresh(); } catch (error) { onError(error); }
       schedule();
     }, nextDelay);
+  }
+
+  if (transport === "sse") {
+    let source;
+    let resolveReady;
+    let rejectReady;
+    let hasInitialSnapshot = false;
+    const sseReady = new Promise((resolve, reject) => {
+      resolveReady = resolve;
+      rejectReady = reject;
+    });
+    try {
+      source = new eventSourceImpl(eventsEndpoint, { withCredentials: false });
+      source.addEventListener("update", (event) => {
+        if (stopped) return;
+        try {
+          const payload = JSON.parse(event.data);
+          if (!payload || !payload.values || typeof payload.values !== "object" || Array.isArray(payload.values)) {
+            throw new TypeError("SDR events endpoint returned an invalid values object.");
+          }
+          for (const element of root.querySelectorAll("[data-sdr]")) {
+            try { readBinding(element, payload.values); } catch (error) { onError(error); }
+          }
+          const snapshot = JSON.stringify(payload.values);
+          if (snapshot !== lastSnapshot) {
+            lastSnapshot = snapshot;
+            try { onUpdate(payload.values); } catch (error) { onError(error); }
+          }
+          if (!hasInitialSnapshot) {
+            hasInitialSnapshot = true;
+            resolveReady(payload.values);
+          }
+        } catch (error) {
+          onError(error);
+          if (!hasInitialSnapshot) rejectReady(error);
+        }
+      });
+      source.onerror = () => {
+        if (!stopped) onError(new Error("SDR event stream disconnected; EventSource will retry automatically."));
+      };
+    } catch (error) {
+      rejectReady(error);
+    }
+    return Object.freeze({
+      ready: sseReady,
+      refresh,
+      stop() {
+        stopped = true;
+        if (timer !== undefined) clearTimeout(timer);
+        controller?.abort();
+        source?.close();
+      }
+    });
   }
 
   const ready = refresh().then((values) => {
