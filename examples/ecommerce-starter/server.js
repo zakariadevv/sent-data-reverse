@@ -129,7 +129,8 @@ const server = createServer(async (request, response) => {
       return response.end();
     }
     if (pathname === "/admin/logout" && request.method === "POST") {
-      const supplied = request.headers["x-csrf-token"];
+      const form = await readForm(request);
+      const supplied = form.get("csrfToken");
       if (!request.session || typeof supplied !== "string" || !safeEqual(supplied, request.session.csrfToken)) {
         return sendJson(response, 403, { error: "Invalid CSRF token." });
       }
@@ -150,6 +151,11 @@ const server = createServer(async (request, response) => {
       const html = await readFile(join(here, "admin.html"), "utf8");
       response.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
       return response.end(html);
+    }
+    if (pathname === "/admin-entry.js" && request.method === "GET") {
+      const js = await readFile(join(here, "admin-entry.js"), "utf8");
+      response.writeHead(200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-store" });
+      return response.end(js);
     }
     if (pathname === "/sdr/admin-ui.js" && request.method === "GET") {
       const js = await readFile(join(here, "../../packages/admin-ui/src/index.js"), "utf8");
