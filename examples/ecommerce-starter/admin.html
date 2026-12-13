@@ -4,15 +4,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>SDR Store Admin</title>
-  <link rel="stylesheet" href="./admin-ui.css">
+  <link rel="stylesheet" href="/sdr/admin-ui.css">
 </head>
 <body>
   <main>
     <h1>Store management</h1>
-    <p>This dashboard requires your host application's authenticated session.</p>
+    <p>Changes are validated and saved by SDR. Refresh the storefront to see published values.</p>
+    <form method="post" action="/admin/logout">
+      <button type="submit" id="logout">Sign out</button>
+    </form>
     <div id="sdr-dashboard"></div>
   </main>
-  <!-- Bundle admin-entry.js with your frontend bundler; see README.md. -->
   <script type="module" src="/admin-entry.js"></script>
 </body>
 </html>
