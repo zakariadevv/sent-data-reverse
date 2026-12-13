@@ -79,7 +79,7 @@ The optional Node HTTP handler is a server-side management interface. It require
 
 The core schema supports an explicit `public: true` flag. The default is private. `publicValues()` returns only opted-in keys; the Node HTTP handler exposes these through read-only `GET /sdr/public/values`. This route is intentionally separate from the authenticated management API and must never contain secrets or personal/internal data.
 
-The `@sdr/client` browser package fetches this public subset and applies `data-sdr="key"` bindings. Text bindings use `textContent`; attribute bindings are limited to a small allowlist and reject event/URL attributes. The client accepts no admin token and cannot write values. Optional polling provides bounded refresh behavior; push transport is a later milestone.
+The `@sdr/client` browser package fetches this public subset and applies `data-sdr="key"` bindings. Text bindings use `textContent`; attribute bindings are limited to a small allowlist and reject event/URL attributes. The client accepts no admin token and cannot write values. Optional polling provides bounded refresh behavior. The client can call an application `onUpdate(values)` callback initially and only when the public-value snapshot changes. Requests are coalesced to avoid overlapping fetches; push transport is a later milestone. The e-commerce starter demonstrates a 5-second polling interval, not instantaneous push delivery.
 
 
 ## Server-side Admin SDK
