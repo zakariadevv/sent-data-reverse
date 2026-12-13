@@ -1,0 +1,87 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mountSdrAdminUI } from "../src/index.js";
+
+class FakeElement {
+  constructor(tag, document) {
+    this.tagName = tag;
+    this.ownerDocument = document;
+    this.children = [];
+    this.attributes = {};
+    this.listeners = {};
+    this.value = "";
+    this.checked = false;
+    this.disabled = false;
+    this.textContent = "";
+  }
+  append(...nodes) { this.children.push(...nodes); }
+  replaceChildren(...nodes) { this.children = [...nodes]; }
+  setAttribute(name, value) { this.attributes[name] = String(value); }
+  addEventListener(name, callback) { this.listeners[name] = callback; }
+  getAttribute(name) { return this.attributes[name]; }
+}
+function fakeRoot() {
+  const document = { createElement: (tag) => new FakeElement(tag, document) };
+  return new FakeElement("main", document);
+}
+function walk(node, predicate, result = []) {
+  if (predicate(node)) result.push(node);
+  for (const child of node.children) walk(child, predicate, result);
+  return result;
+}
+
+test("renders schema fields without HTML interpretation and loads values", async () => {
+  const root = fakeRoot();
+  const calls = [];
+  const fetchImpl = async (url) => {
+    calls.push(url);
+    const payload = url.endsWith("/schema")
+      ? { schema: { "site.title": { type: "string", default: "<script>bad</script>" }, "site.live": { type: "boolean", default: true } } }
+      : { values: { "site.title": "<script>bad</script>", "site.live": true } };
+    return { ok: true, status: 200, json: async () => payload };
+  };
+  const dashboard = mountSdrAdminUI({ root, fetchImpl });
+  await dashboard.ready;
+  assert.equal(calls.length, 2);
+  assert.equal(root.children[0].textContent, "SDR settings");
+  const labels = walk(root, (node) => node.tagName === "label");
+  assert.equal(labels.length, 2);
+  assert.equal(labels[0].textContent, "site.title");
+  const textInputs = walk(root, (node) => node.tagName === "input" && node.type === "text");
+  assert.equal(textInputs[0].value, "<script>bad</script>");
+  assert.equal(textInputs[0].children.length, 0);
+  dashboard.destroy();
+  assert.equal(root.children.length, 0);
+});
+
+test("saves and resets a value through the same-origin bridge", async () => {
+  const root = fakeRoot();
+  const calls = [];
+  const fetchImpl = async (url, options = {}) => {
+    calls.push({ url, options });
+    let payload;
+    if (url.endsWith("/schema")) payload = { schema: { "site.title": { type: "string", default: "Default" } } };
+    else if (url.endsWith("/values")) payload = { values: { "site.title": "Current" } };
+    else if (options.method === "PUT") payload = { value: JSON.parse(options.body).value };
+    else payload = { value: "Default", reset: true };
+    return { ok: true, status: 200, json: async () => payload };
+  };
+  const dashboard = mountSdrAdminUI({ root, fetchImpl, headers: () => ({ "x-csrf-token": "csrf" }) });
+  await dashboard.ready;
+  const input = walk(root, (node) => node.tagName === "input")[0];
+  input.value = "Updated";
+  const buttons = walk(root, (node) => node.tagName === "button");
+  await buttons[0].listeners.click();
+  assert.equal(calls.at(-1).options.method, "PUT");
+  assert.equal(calls.at(-1).options.headers["x-csrf-token"], "csrf");
+  assert.equal(JSON.parse(calls.at(-1).options.body).value, "Updated");
+  await buttons[1].listeners.click();
+  assert.equal(calls.at(-1).options.method, "DELETE");
+  assert.equal(input.value, "Default");
+  assert.ok(calls.every((call) => !JSON.stringify(call.options).includes("Bearer")));
+});
+
+test("rejects unsafe or invalid configuration", () => {
+  assert.throws(() => mountSdrAdminUI({ root: fakeRoot(), apiBase: "https://example.com/api" }), /same-origin/);
+  assert.throws(() => mountSdrAdminUI({ root: {}, apiBase: "/api" }), /DOM element/);
+});
