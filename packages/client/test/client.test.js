@@ -95,3 +95,52 @@ test("reports onUpdate callback errors without breaking refresh", async () => {
   assert.deepEqual(errors, ["render failed"]);
   client.stop();
 });
+
+test("retries failed polling with backoff and recovers", async () => {
+  let attempts = 0;
+  const updates = [];
+  const errors = [];
+  const client = connectSdr({
+    root: root([]),
+    pollInterval: 5,
+    maxRetryInterval: 20,
+    onUpdate: values => updates.push(values["site.title"]),
+    onError: error => errors.push(error.message),
+    fetchImpl: async () => {
+      attempts += 1;
+      if (attempts === 1) return { ok: false, status: 503 };
+      return { ok: true, json: async () => ({ values: { "site.title": "Recovered" } }) };
+    }
+  });
+  await assert.rejects(client.ready, /503/);
+  await new Promise(resolve => setTimeout(resolve, 15));
+  assert.ok(attempts >= 2);
+  assert.deepEqual(updates, ["Recovered"]);
+  assert.equal(errors.length, 1);
+  client.stop();
+});
+
+test("stop aborts an active request and prevents late updates", async () => {
+  let resolveFetch;
+  let signal;
+  const updates = [];
+  const client = connectSdr({
+    root: root([]),
+    onUpdate: values => updates.push(values),
+    fetchImpl: (_url, options) => {
+      signal = options.signal;
+      return new Promise(resolve => { resolveFetch = resolve; });
+    }
+  });
+  client.stop();
+  assert.equal(signal.aborted, true);
+  resolveFetch({ ok: true, json: async () => ({ values: { "site.title": "Late" } }) });
+  await client.ready;
+  assert.deepEqual(updates, []);
+});
+
+test("validates retry interval bounds", () => {
+  assert.throws(() => connectSdr({
+    root: root([]), fetchImpl: async () => ({}), pollInterval: 100, maxRetryInterval: 50
+  }), /greater than or equal/);
+});
