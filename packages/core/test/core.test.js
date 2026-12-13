@@ -1,0 +1,58 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createSdr } from "../src/index.js";
+
+function memoryAdapter() {
+  const store = new Map();
+  return {
+    async get(key) { return store.has(key) ? structuredClone(store.get(key)) : undefined; },
+    async set(key, value) { store.set(key, structuredClone(value)); },
+    async delete(key) { store.delete(key); }
+  };
+}
+
+const schema = {
+  "site.title": { type: "string", default: "Hello", maxLength: 40 },
+  "site.enabled": { type: "boolean", default: true },
+  "site.count": { type: "number", default: 2 },
+  "site.links": { type: "array", default: [] },
+  "site.settings": { type: "object", default: { theme: "light" } }
+};
+
+test("returns defaults and persists validated overrides", async () => {
+  const sdr = createSdr({ schema, adapter: memoryAdapter() });
+  assert.equal(await sdr.value("site.title"), "Hello");
+  await sdr.setValue("site.title", "Welcome");
+  assert.equal(await sdr.value("site.title"), "Welcome");
+});
+
+test("rejects unknown keys and mismatched values", async () => {
+  const sdr = createSdr({ schema, adapter: memoryAdapter() });
+  await assert.rejects(sdr.setValue("not.registered", "x"), /Unknown managed key/);
+  await assert.rejects(sdr.setValue("site.enabled", "yes"), /must be of type/);
+  await assert.rejects(sdr.setValue("site.title", "x".repeat(41)), /maxLength/);
+});
+
+test("resets an override to the registered default", async () => {
+  const sdr = createSdr({ schema, adapter: memoryAdapter() });
+  await sdr.setValue("site.title", "Changed");
+  assert.equal(await sdr.deleteOverride("site.title"), "Hello");
+  assert.equal(await sdr.value("site.title"), "Hello");
+});
+
+test("notifies subscribers after successful writes", async () => {
+  const sdr = createSdr({ schema, adapter: memoryAdapter() });
+  const events = [];
+  const unsubscribe = sdr.subscribe((event) => events.push(event));
+  await sdr.setValue("site.count", 3);
+  unsubscribe();
+  assert.deepEqual(events, [{ key: "site.count", value: 3 }]);
+});
+
+test("does not expose custom validator functions in schema metadata", () => {
+  const sdr = createSdr({
+    schema: { "site.name": { type: "string", default: "A", validate: () => true } },
+    adapter: memoryAdapter()
+  });
+  assert.equal("validate" in sdr.getSchema()["site.name"], false);
+});
