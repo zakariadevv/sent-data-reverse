@@ -38,7 +38,7 @@ export function connectSdr({
     throw new TypeError("root must support querySelectorAll().");
   }
   if (typeof fetchImpl !== "function") throw new TypeError("fetchImpl must be a function.");
-  if (!["poll", "sse"].includes(transport)) throw new TypeError("transport must be \\"poll\\" or \\"sse\\".");
+  if (!["poll", "sse"].includes(transport)) throw new TypeError('transport must be "poll" or "sse".');
   if (transport === "sse" && typeof eventSourceImpl !== "function") {
     throw new TypeError("SSE transport requires an EventSource implementation.");
   }
