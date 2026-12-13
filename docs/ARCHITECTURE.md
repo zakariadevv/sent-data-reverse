@@ -1,0 +1,61 @@
+# Initial architecture
+
+## High-level flow
+
+```text
+Existing website
+    |
+    | developer registers editable values
+    v
+SDR core registry <----> storage adapter
+    ^
+    |
+Protected management API
+    ^
+    |
+Admin panel (untrusted client)
+    |
+Authorized site owner
+```
+
+## Components
+
+### Core runtime
+Owns the schema registry, defaults, validation, effective values, and change notifications within the current process.
+
+### Storage adapter
+Persists overrides. The core depends on a small adapter contract rather than a specific database or hosting provider.
+
+### Management API
+Authenticates management requests, exposes only safe schema metadata, and delegates validation and persistence to the core.
+
+### Admin panel
+Reads the schema and current values, renders appropriate controls, and sends edits to the API. It is never an authorization boundary.
+
+### Publishing adapter
+Makes committed changes available to the website in the target deployment model. This is distinct from storage and must define atomicity, durability, and propagation behavior.
+
+## Data model
+
+Each registered key should define:
+- stable key
+- type
+- default value
+- validation constraints
+- optional editor metadata (label, description, group, order)
+
+Persisted values are overrides. If no override exists, the core returns the registered default.
+
+## Security boundaries
+
+- Public website reads must not expose admin credentials or private values.
+- Management endpoints require authentication and server-side authorization.
+- Unknown keys are rejected.
+- Inputs are validated on every write.
+- File adapters must prevent path traversal and use private storage locations.
+- CORS is an additional browser policy, not authentication.
+- Production deployments need documented rate limiting, auditability, secret rotation, and operational backup practices.
+
+## Consistency
+
+An adapter must state whether it supports atomic single-key writes, cross-process notifications, transactions, and durable persistence. The core must not imply guarantees that the adapter does not provide.
