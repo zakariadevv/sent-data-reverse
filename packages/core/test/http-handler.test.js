@@ -120,3 +120,30 @@ test("public values route is read-only and excludes private keys without admin a
     assert.equal(write.status, 405);
   });
 });
+
+
+test("public SSE stream sends initial public snapshot and later public updates only", async () => {
+  await withServer(async (base) => {
+    const response = await fetch(base + "/sdr/public/events");
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("content-type"), /text\/event-stream/);
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let received = "";
+    while (!received.includes('"site.title":"Hello"')) {
+      const chunk = await reader.read();
+      received += decoder.decode(chunk.value, { stream: true });
+    }
+    assert.match(received, /event: update/);
+    assert.doesNotMatch(received, /site\.enabled|site\.settings/);
+    await reader.cancel();
+  });
+});
+
+test("public SSE endpoint is read-only", async () => {
+  await withServer(async (base) => {
+    const response = await fetch(base + "/sdr/public/events", { method: "POST" });
+    assert.equal(response.status, 405);
+    assert.equal(response.headers.get("allow"), "GET");
+  });
+});
