@@ -9,7 +9,7 @@ const TOKEN = "test-token-with-at-least-thirty-two-characters";
 async function withServer(run, options = {}) {
   const sdr = createSdr({
     schema: {
-      "site.title": { type: "string", default: "Hello", maxLength: 20 },
+      "site.title": { type: "string", default: "Hello", maxLength: 20, public: true },
       "site.enabled": { type: "boolean", default: true },
       "site.links": { type: "array", default: [] },
       "site.settings": { type: "object", default: { theme: "light" } }
@@ -107,4 +107,16 @@ test("rejects weak secrets and invalid body limits", () => {
   const sdr = createSdr({ schema: { x: { type: "string", default: "x" } }, adapter: new MapAdapter() });
   assert.throws(() => createSdrHandler({ sdr, token: "short" }), /at least 32/);
   assert.throws(() => createSdrHandler({ sdr, token: TOKEN, maxBodyBytes: 0 }), /positive integer/);
+});
+
+
+test("public values route is read-only and excludes private keys without admin auth", async () => {
+  await withServer(async (base) => {
+    const response = await request(base, "/sdr/public/values", { token: null });
+    assert.equal(response.status, 200);
+    assert.deepEqual((await response.json()).values, { "site.title": "Hello" });
+    assert.equal(response.headers.get("cache-control"), "public, max-age=0, must-revalidate");
+    const write = await fetch(base + "/sdr/public/values", { method: "PUT" });
+    assert.equal(write.status, 405);
+  });
 });
