@@ -1,0 +1,16 @@
+{
+  "name": "@sdr/client",
+  "version": "0.1.0",
+  "description": "Safe browser bindings for public Sent Data Reverse values.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
