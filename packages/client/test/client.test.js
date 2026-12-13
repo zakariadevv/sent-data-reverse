@@ -144,3 +144,45 @@ test("validates retry interval bounds", () => {
     root: root([]), fetchImpl: async () => ({}), pollInterval: 100, maxRetryInterval: 50
   }), /greater than or equal/);
 });
+
+
+test("SSE transport applies initial and live snapshots and closes on stop", async () => {
+  let instance;
+  class FakeEventSource {
+    constructor(url, options) {
+      this.url = url;
+      this.options = options;
+      this.listeners = new Map();
+      this.closed = false;
+      instance = this;
+    }
+    addEventListener(name, callback) { this.listeners.set(name, callback); }
+    emit(values) { this.listeners.get("update")({ data: JSON.stringify({ values }) }); }
+    close() { this.closed = true; }
+  }
+  const node = element("site.title");
+  const updates = [];
+  const client = connectSdr({
+    root: root([node]),
+    transport: "sse",
+    eventsEndpoint: "/custom/events",
+    eventSourceImpl: FakeEventSource,
+    onUpdate: values => updates.push(values["site.title"])
+  });
+  assert.equal(instance.url, "/custom/events");
+  assert.deepEqual(instance.options, { withCredentials: false });
+  instance.emit({ "site.title": "First" });
+  await client.ready;
+  assert.equal(node.textContent, "First");
+  instance.emit({ "site.title": "Live" });
+  assert.equal(node.textContent, "Live");
+  assert.deepEqual(updates, ["First", "Live"]);
+  client.stop();
+  assert.equal(instance.closed, true);
+});
+
+test("SSE transport validates EventSource availability", () => {
+  assert.throws(() => connectSdr({
+    root: root([]), transport: "sse", eventSourceImpl: undefined
+  }), /EventSource implementation/);
+});
