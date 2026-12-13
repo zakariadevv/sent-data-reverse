@@ -109,9 +109,9 @@ export function createSdr({ schema, adapter }) {
   async function setValue(key, nextValue) {
     const safeValue = validateValue(key, nextValue);
     await adapter.set(key, clone(safeValue));
-    for (const listener of listeners) {
-      try { listener({ key, value: clone(safeValue) }); } catch { /* Listener failures do not undo persistence. */ }
-    }
+    const event = { key, value: clone(safeValue) };
+    notify(event);
+    await publish(event);
     return clone(safeValue);
   }
 
@@ -128,9 +128,9 @@ export function createSdr({ schema, adapter }) {
     }
     await adapter.delete(key);
     const restored = clone(definition.default);
-    for (const listener of listeners) {
-      try { listener({ key, value: clone(restored), reset: true }); } catch { /* Ignore listener failures. */ }
-    }
+    const event = { key, value: clone(restored), reset: true };
+    notify(event);
+    await publish(event);
     return restored;
   }
 
