@@ -27,6 +27,7 @@ export function connectSdr({
   root = globalThis.document,
   fetchImpl = globalThis.fetch,
   pollInterval = 0,
+  onUpdate = () => {},
   onError = () => {}
 } = {}) {
   if (!root || typeof root.querySelectorAll !== "function") {
@@ -40,6 +41,7 @@ export function connectSdr({
   let stopped = false;
   let timer;
   let inFlight;
+  let lastSnapshot;
 
   async function refresh() {
     if (stopped) return {};
@@ -58,6 +60,11 @@ export function connectSdr({
       }
       for (const element of root.querySelectorAll("[data-sdr]")) {
         try { readBinding(element, payload.values); } catch (error) { onError(error); }
+      }
+      const snapshot = JSON.stringify(payload.values);
+      if (snapshot !== lastSnapshot) {
+        lastSnapshot = snapshot;
+        try { onUpdate(payload.values); } catch (error) { onError(error); }
       }
       return payload.values;
     })();
