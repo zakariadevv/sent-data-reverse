@@ -5,7 +5,8 @@
   "license": "MIT",
   "type": "module",
   "exports": {
-    ".": "./src/index.js"
+    ".": "./src/index.js",
+    "./styles.css": "./src/styles.css"
   },
   "scripts": {
     "test": "node --test"
