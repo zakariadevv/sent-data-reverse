@@ -72,6 +72,28 @@ console.log(await sdr.value("store.title"));
 
 The file adapter stores JSON values in safely encoded filenames, uses private file permissions, and atomically replaces individual files. It is intended for a persistent server filesystem. It does not provide cross-process notifications, multi-key transactions, distributed locking, or durability on ephemeral serverless filesystems. Back up the data directory using your host's normal backup process.
 
+## Shared storage and pub/sub adapter
+
+For multi-instance deployments, compose a shared storage implementation with any pub/sub transport using `@sdr/core/shared-adapter`. The storage backend is responsible for durable reads/writes; the transport is responsible for delivering change events to the other instances.
+
+```js
+import { createSdr } from "@sdr/core";
+import { createSharedAdapter } from "@sdr/core/shared-adapter";
+
+// Implement these two interfaces with your chosen database and message broker.
+const storage = createYourSharedStorage();
+const transport = createYourPubSubTransport();
+
+const sdr = createSdr({
+  schema,
+  adapter: createSharedAdapter({ storage, transport })
+});
+```
+
+The storage object must provide `get(key)` and `set(key, value)`; `delete(key)` is optional. The transport must provide `publish(event)` and `subscribe(listener)`. SDR sends validated change events with a per-instance source identifier and ignores its own broker echo. Remote events are schema-validated before local subscribers are notified.
+
+This helper is provider-neutral and does not bundle a broker or database. It does not make local file storage distributed, guarantee broker delivery/order, or turn a publish failure into a rollback: the storage write may already be committed. Use durable shared storage and a transport whose delivery guarantees match your deployment needs.
+
 ## Development approach
 
 We will build in small milestones:
