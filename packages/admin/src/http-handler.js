@@ -118,8 +118,9 @@ export function createSdrAdminHandler({
       response.setHeader("allow", "GET, PUT, DELETE");
       return send(response, 405, { error: "Method not allowed" });
     } catch (error) {
-      if (error.status === 400 || error.status === 404 || error.status === 413) {
-        return send(response, error.status, { error: error.message });
+      const status = error.status ?? error.statusCode;
+      if (status === 400 || status === 404 || status === 413) {
+        return send(response, status, { error: error.message });
       }
       return send(response, 502, { error: "SDR admin request failed" });
     }
