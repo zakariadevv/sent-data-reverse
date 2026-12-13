@@ -77,6 +77,56 @@ export function createSdrHandler({ sdr, token, maxBodyBytes = DEFAULT_BODY_LIMIT
     let publicPath;
     try { publicPath = new URL(request.url, "http://sdr.local").pathname; }
     catch { return send(response, 400, { error: "Invalid request URL" }); }
+    if (publicPath === "/sdr/public/events") {
+      if (request.method !== "GET") {
+        response.setHeader("allow", "GET");
+        return send(response, 405, { error: "Method not allowed" });
+      }
+      response.writeHead(200, {
+        "content-type": "text/event-stream; charset=utf-8",
+        "cache-control": "no-cache, no-transform",
+        "connection": "keep-alive",
+        "x-content-type-options": "nosniff"
+      });
+      response.flushHeaders?.();
+      let closed = false;
+      let initialized = false;
+      let pendingChange = false;
+      let updateQueue = Promise.resolve();
+      const publish = async () => {
+        if (closed) return;
+        const values = await sdr.publicValues();
+        if (!closed) response.write(`event: update\\ndata: ${JSON.stringify({ values })}\\n\\n`);
+      };
+      const unsubscribe = sdr.subscribe(() => {
+        if (!initialized) {
+          pendingChange = true;
+          return;
+        }
+        updateQueue = updateQueue.then(publish).catch(() => {
+          if (!closed) response.end();
+        });
+      });
+      const heartbeat = setInterval(() => {
+        if (!closed) response.write(": keep-alive\\n\\n");
+      }, 25_000);
+      const cleanup = () => {
+        if (closed) return;
+        closed = true;
+        clearInterval(heartbeat);
+        unsubscribe();
+      };
+      response.on("close", cleanup);
+      try {
+        await publish();
+        initialized = true;
+        if (pendingChange) updateQueue = updateQueue.then(publish).catch(() => response.end());
+      } catch {
+        response.end();
+        cleanup();
+      }
+      return;
+    }
     if (publicPath === "/sdr/public/values") {
       if (request.method !== "GET") {
         response.setHeader("allow", "GET");
