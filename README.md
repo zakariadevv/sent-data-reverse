@@ -89,3 +89,33 @@ Each milestone must document its limitations and include tests before being trea
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+
+## Authenticated management HTTP API
+
+The optional Node.js handler is exported from `@sdr/core/http-handler`. It exposes the schema and registered values, and accepts validated updates or resets.
+
+```js
+import { createServer } from "node:http";
+import { createSdr } from "@sdr/core";
+import { createFileAdapter } from "@sdr/core/file-adapter";
+import { createSdrHandler } from "@sdr/core/http-handler";
+
+const sdr = createSdr({
+  schema: {
+    "site.title": { type: "string", default: "My website", maxLength: 80 }
+  },
+  adapter: createFileAdapter({ directory: "./var/sdr-data" })
+});
+
+const server = createServer(createSdrHandler({
+  sdr,
+  // Load this from a secret manager or environment variable.
+  token: process.env.SDR_ADMIN_TOKEN
+}));
+server.listen(3000);
+```
+
+All routes require an `Authorization: Bearer <token>` header. The token must contain at least 32 characters. Routes are `GET /sdr/schema`, `GET /sdr/values`, `GET /sdr/values/:key`, `PUT /sdr/values/:key` with a JSON `{ "value": ... }` body, and `DELETE /sdr/values/:key` to restore the schema default. The default request-body limit is 64 KiB.
+
+Deploy behind HTTPS, keep the token server-side, and never embed it in browser JavaScript. The handler does not enable CORS or provide user accounts, roles, token rotation, rate limiting, or audit logs. Those are deployment/application responsibilities before exposing an admin panel to multiple users.
