@@ -56,3 +56,23 @@ test("does not expose custom validator functions in schema metadata", () => {
   });
   assert.equal("validate" in sdr.getSchema()["site.name"], false);
 });
+
+test("publicValues includes only keys explicitly marked public", async () => {
+  const sdr = createSdr({
+    schema: {
+      "site.title": { type: "string", default: "Public", public: true },
+      "admin.email": { type: "string", default: "private@example.test" }
+    },
+    adapter: memoryAdapter()
+  });
+  await sdr.setValue("site.title", "Updated public");
+  await sdr.setValue("admin.email", "secret@example.test");
+  assert.deepEqual(await sdr.publicValues(), { "site.title": "Updated public" });
+});
+
+test("rejects non-boolean public visibility declarations", () => {
+  assert.throws(() => createSdr({
+    schema: { "site.title": { type: "string", default: "A", public: "yes" } },
+    adapter: memoryAdapter()
+  }), /public.*boolean/);
+});
