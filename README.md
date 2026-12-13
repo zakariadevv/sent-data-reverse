@@ -131,7 +131,8 @@ import { connectSdr } from "@sdr/client";
 // HTML: <h1 data-sdr="site.title">Fallback title</h1>
 const sdrClient = connectSdr({
   endpoint: "/sdr/public/values",
-  pollInterval: 15_000 // optional; 0 disables polling
+  pollInterval: 5_000, // optional; 0 disables polling
+  onUpdate: (publicValues) => renderYourDynamicContent(publicValues)
 });
 
 // Optional: stop polling when the page/app is torn down.
@@ -158,7 +159,7 @@ schema: {
 
 The read-only `GET /sdr/public/values` route returns only opted-in values and requires no admin credential. The browser SDK sends no bearer token, writes text using `textContent`, and restricts attribute bindings to a safe allowlist. Use `data-sdr-attr="title"` or `aria-label` for supported attributes. It deliberately does not support arbitrary HTML, event handlers, or URL attributes.
 
-This is a simple initial-fetch/optional-polling client, not push-based real-time synchronization. The endpoint contains public website content: never mark secrets, personal data, internal settings, or authorization data as public. The authenticated management API remains server-side only.
+The client can call `onUpdate(values)` on the first fetch and whenever the public values change. Polling is sequential (no overlapping fetches) and defaults to disabled. The e-commerce starter uses a 5-second polling interval, so changes appear on visitors’ pages within roughly one polling interval plus network latency. This is polling, not push-based real-time synchronization. The endpoint contains public website content: never mark secrets, personal data, internal settings, or authorization data as public. The authenticated management API remains server-side only.
 
 
 ## Server-side Admin SDK
