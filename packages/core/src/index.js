@@ -26,6 +26,9 @@ function validateDefinition(key, definition) {
   if (definition.type === "object" && (definition.default === null || Array.isArray(definition.default))) {
     throw new TypeError(`Default for "${key}" must be a plain object.`);
   }
+  if (definition.public !== undefined && typeof definition.public !== "boolean") {
+    throw new TypeError(`public for "${key}" must be a boolean.`);
+  }
   if (definition.maxLength !== undefined &&
       (!Number.isInteger(definition.maxLength) || definition.maxLength < 0)) {
     throw new TypeError(`maxLength for "${key}" must be a non-negative integer.`);
@@ -127,6 +130,14 @@ export function createSdr({ schema, adapter }) {
     };
   }
 
+  async function publicValues() {
+    const result = {};
+    for (const [key, definition] of definitions) {
+      if (definition.public === true) result[key] = await value(key);
+    }
+    return result;
+  }
+
   function getSchema() {
     return Object.fromEntries([...definitions].map(([key, definition]) => {
       const { validate, ...publicDefinition } = definition;
@@ -134,5 +145,5 @@ export function createSdr({ schema, adapter }) {
     }));
   }
 
-  return Object.freeze({ value, setValue, values, deleteOverride, subscribe, getSchema });
+  return Object.freeze({ value, setValue, values, publicValues, deleteOverride, subscribe, getSchema });
 }
