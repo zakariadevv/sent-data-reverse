@@ -1,0 +1,16 @@
+{
+  "name": "@sdr/redis-transport",
+  "version": "0.1.0",
+  "description": "Optional Redis Pub/Sub transport for Sent Data Reverse shared adapters.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "peerDependencies": {
+    "redis": ">=4"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
