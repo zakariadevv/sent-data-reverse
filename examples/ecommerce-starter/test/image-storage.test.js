@@ -60,6 +60,10 @@ test("rejects unsafe image storage configuration and identifiers", async () => {
     assert.equal(await storage.delete("------------------------------------.png"), false);
     assert.equal(await storage.get("12345678-1234-1234-1234-123456789abc.png"), undefined);
     assert.equal(await storage.delete("12345678-1234-1234-1234-123456789abc.png"), false);
+    assert.equal(await storage.get("12345678-1234-0234-8234-123456789abc.png"), undefined);
+    assert.equal(await storage.delete("12345678-1234-0234-8234-123456789abc.png"), false);
+    assert.equal(await storage.get("12345678-1234-4234-7234-123456789abc.png"), undefined);
+    assert.equal(await storage.delete("12345678-1234-4234-7234-123456789abc.png"), false);
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
 

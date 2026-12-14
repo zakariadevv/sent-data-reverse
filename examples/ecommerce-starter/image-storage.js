@@ -9,7 +9,7 @@ const FORMATS = {
   "image/gif": { extension: ".gif", matches: (bytes) => bytes.length >= 6 && ["GIF87a", "GIF89a"].includes(bytes.toString("ascii", 0, 6)) },
   "image/webp": { extension: ".webp", matches: (bytes) => bytes.length >= 12 && bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WEBP" }
 };
-const SAFE_ID = /^[0-9a-f-]{36}\.(?:jpg|png|gif|webp)$/i;
+const SAFE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(?:jpg|png|gif|webp)$/i;
 
 /**
  * Local image storage adapter for the runnable starter.
