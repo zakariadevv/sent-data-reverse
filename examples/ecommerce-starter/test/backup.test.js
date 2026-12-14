@@ -125,3 +125,46 @@ test("rolls back the failing key when an adapter mutates before throwing", async
     "store.currency": "USD"
   });
 });
+
+
+test("marks invalid backup data as a client error", async () => {
+  const sdr = makeSdr({ "store.name": "Safe", "store.currency": "USD" });
+  const backup = {
+    format: "sdr-store-backup",
+    version: 1,
+    createdAt: "2026-12-14T12:00:00.000Z",
+    values: { "store.name": "Bad", "store.currency": "invalid" }
+  };
+  await assert.rejects(
+    restoreStoreBackup({ sdr, schema, backup }),
+    error => error.statusCode === 400
+  );
+});
+
+test("marks incomplete rollback as a server error", async () => {
+  const values = new Map([["store.name", "Original"], ["store.currency", "USD"]]);
+  const sdr = createSdr({
+    schema,
+    adapter: {
+      async get(key) { return values.get(key); },
+      async set(key, value) {
+        if (key === "store.name" && value === "New") {
+          values.set(key, value);
+          throw new Error("write failed");
+        }
+        if (key === "store.name" && value === "Original") throw new Error("rollback failed");
+        values.set(key, structuredClone(value));
+      }
+    }
+  });
+  const backup = {
+    format: "sdr-store-backup",
+    version: 1,
+    createdAt: "2026-12-14T12:00:00.000Z",
+    values: { "store.name": "New", "store.currency": "MAD" }
+  };
+  await assert.rejects(
+    restoreStoreBackup({ sdr, schema, backup }),
+    error => error.statusCode === 500 && error instanceof AggregateError
+  );
+});

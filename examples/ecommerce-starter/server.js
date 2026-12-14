@@ -315,7 +315,10 @@ const server = createServer(async (request, response) => {
         const result = await restoreStoreBackup({ sdr, schema: storeSchema, backup });
         return sendJson(response, 200, { restored: true, ...result });
       } catch (error) {
-        return sendJson(response, error.statusCode || 400, { error: error.message || "Backup restore failed." });
+        const statusCode = error.statusCode || 500;
+        return sendJson(response, statusCode, {
+          error: statusCode >= 500 ? "Backup restore failed because the storage operation could not be completed." : error.message || "Backup restore failed."
+        });
       }
     }
     if (pathname === "/admin/image-usage" && request.method === "GET") {

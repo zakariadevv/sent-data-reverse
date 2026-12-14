@@ -3,6 +3,12 @@ import { createSdr } from "@sdr/core";
 export const BACKUP_FORMAT = "sdr-store-backup";
 export const BACKUP_VERSION = 1;
 
+function invalidBackup(message) {
+  const error = new TypeError(message);
+  error.statusCode = 400;
+  return error;
+}
+
 function isRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
@@ -31,13 +37,13 @@ export async function restoreStoreBackup({ sdr, schema, backup }) {
       backup.format !== BACKUP_FORMAT || backup.version !== BACKUP_VERSION ||
       typeof backup.createdAt !== "string" || !Number.isFinite(Date.parse(backup.createdAt)) ||
       !isRecord(backup.values)) {
-    throw new TypeError("Invalid SDR backup document.");
+    throw invalidBackup("Invalid SDR backup document.");
   }
 
   const keys = Object.keys(schema).sort();
   const backupKeys = Object.keys(backup.values).sort();
   if (keys.length !== backupKeys.length || keys.some((key, index) => key !== backupKeys[index])) {
-    throw new TypeError("Backup keys do not match the current store schema.");
+    throw invalidBackup("Backup keys do not match the current store schema.");
   }
 
   const staged = new Map();
@@ -48,7 +54,12 @@ export async function restoreStoreBackup({ sdr, schema, backup }) {
       async set(key, value) { staged.set(key, structuredClone(value)); }
     }
   });
-  for (const key of keys) await validator.setValue(key, backup.values[key]);
+  try {
+    for (const key of keys) await validator.setValue(key, backup.values[key]);
+  } catch (error) {
+    error.statusCode = 400;
+    throw error;
+  }
 
   const previous = await sdr.values();
   const applied = [];
@@ -64,7 +75,9 @@ export async function restoreStoreBackup({ sdr, schema, backup }) {
       catch (rollbackError) { rollbackErrors.push(rollbackError); }
     }
     if (rollbackErrors.length) {
-      throw new AggregateError([error, ...rollbackErrors], "Backup restore failed and rollback was incomplete.");
+      const failure = new AggregateError([error, ...rollbackErrors], "Backup restore failed and rollback was incomplete.");
+      failure.statusCode = 500;
+      throw failure;
     }
     throw error;
   }
