@@ -10,6 +10,13 @@ function sharedAdapters() {
       async get(key) { return store.has(key) ? structuredClone(store.get(key)) : undefined; },
       async set(key, value) { store.set(key, structuredClone(value)); },
       async delete(key) { store.delete(key); },
+      async compareAndSet(key, expectedValue, nextValue) {
+        const exists = store.has(key);
+        if (expectedValue === undefined ? exists : !exists ||
+            JSON.stringify(store.get(key)) !== JSON.stringify(expectedValue)) return false;
+        store.set(key, structuredClone(nextValue));
+        return true;
+      },
       subscribe(listener) {
         subscribers.add(listener);
         return () => subscribers.delete(listener);
@@ -76,4 +83,39 @@ test("ignores malformed or schema-incompatible remote events", async () => {
   }
 
   assert.deepEqual(events, []);
+});
+
+
+test("shared adapter forwards atomic compare-and-set to its storage", async () => {
+  const store = new Map([["site.title", "Before"]]);
+  const published = [];
+  const storage = {
+    async get(key) { return store.get(key); },
+    async set(key, value) { store.set(key, value); },
+    async compareAndSet(key, expected, next) {
+      if (store.get(key) !== expected) return false;
+      store.set(key, next);
+      return true;
+    }
+  };
+  const transport = {
+    async publish(event) { published.push(event); },
+    subscribe() { return () => {}; }
+  };
+  const { createSharedAdapter } = await import("../src/shared-adapter.js");
+  const adapter = createSharedAdapter({ storage, transport });
+
+  assert.equal(await adapter.compareAndSet("site.title", "Before", "After"), true);
+  assert.equal(await adapter.get("site.title"), "After");
+  assert.equal(await adapter.compareAndSet("site.title", "Before", "Stale"), false);
+  assert.equal(published.length, 0);
+});
+
+test("shared adapter omits compare-and-set when storage does not support it", async () => {
+  const { createSharedAdapter } = await import("../src/shared-adapter.js");
+  const adapter = createSharedAdapter({
+    storage: { async get() {}, async set() {} },
+    transport: { async publish() {}, subscribe() { return () => {}; } }
+  });
+  assert.equal("compareAndSet" in adapter, false);
 });
