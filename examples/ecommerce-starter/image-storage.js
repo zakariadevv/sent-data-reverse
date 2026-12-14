@@ -95,8 +95,13 @@ export function createLocalImageStorageAdapter({
         const handle = await open(path.join(root, id), constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
         try {
           const info = await handle.stat();
-          if (!info.isFile()) return undefined;
-          return { bytes: await handle.readFile(), contentType };
+          // Bound reads even if a file is replaced or modified outside this adapter.
+          if (!info.isFile() || info.size < 1 || info.size > maxBytes) return undefined;
+          const bytes = await handle.readFile();
+          // Re-check the actual bytes: the on-disk file may have changed after
+          // the stat call, and its extension alone is never proof of its format.
+          if (bytes.length < 1 || bytes.length > maxBytes || !FORMATS[contentType].matches(bytes)) return undefined;
+          return { bytes, contentType };
         } finally {
           await handle.close();
         }

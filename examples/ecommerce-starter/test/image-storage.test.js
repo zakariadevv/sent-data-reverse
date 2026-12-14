@@ -184,3 +184,19 @@ test("rejects image bytes when their declared MIME type does not match the signa
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+
+test("refuses oversized or signature-mismatched files already present on disk", async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), "sdr-image-tampered-"));
+  const oversizedId = "12345678-1234-4234-8234-123456789abc.png";
+  const spoofedId = "12345678-1234-4234-8234-123456789abd.png";
+  try {
+    await writeFile(path.join(directory, oversizedId), Buffer.alloc(17, 1));
+    await writeFile(path.join(directory, spoofedId), Buffer.from("not a png"));
+    const storage = createLocalImageStorageAdapter({ directory, maxBytes: 16 });
+    assert.equal(await storage.get(oversizedId), undefined);
+    assert.equal(await storage.get(spoofedId), undefined);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
