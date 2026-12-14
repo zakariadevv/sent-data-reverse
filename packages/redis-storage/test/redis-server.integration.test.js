@@ -37,7 +37,14 @@ test("two SDR instances share values and notifications through a real Redis serv
     const first = makeInstance(publisherA, subscriberA);
     const second = makeInstance(publisherB, subscriberB);
     const received = [];
-    unsubscribe = second.subscribe((event) => received.push(event));
+    let resolveNotification;
+    const notification = new Promise((resolve) => {
+      resolveNotification = resolve;
+    });
+    unsubscribe = second.subscribe((event) => {
+      received.push(event);
+      resolveNotification(event);
+    });
 
     // Wait for Redis itself to confirm the subscription instead of relying
     // on a timing-sensitive fixed delay.
@@ -52,6 +59,15 @@ test("two SDR instances share values and notifications through a real Redis serv
     assert.equal(subscriberCount, 1, "second SDR instance must be subscribed before publishing");
     await first.setValue("store.title", "Changed through Redis");
 
+    // Redis Pub/Sub delivery is asynchronous even after the write completes.
+    // Wait for the actual message rather than asserting against an immediate snapshot.
+    await Promise.race([
+      notification,
+      new Promise((_, reject) => setTimeout(
+        () => reject(new Error("Timed out waiting for the Redis change notification.")),
+        3000
+      ))
+    ]);
     assert.equal(await second.value("store.title"), "Changed through Redis");
     assert.deepEqual(received, [
       { key: "store.title", value: "Changed through Redis" }
