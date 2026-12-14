@@ -29,7 +29,12 @@ async function request(fetchImpl, url, options = {}) {
   let payload;
   try { payload = await response.json(); }
   catch { throw new Error(`Admin API returned an invalid response (HTTP ${response.status}).`); }
-  if (!response.ok) throw new Error(payload?.error || `Admin API request failed (HTTP ${response.status}).`);
+  if (!response.ok) {
+    const error = new Error(payload?.error || `Admin API request failed (HTTP ${response.status}).`);
+    error.status = response.status;
+    if (payload?.code) error.code = payload.code;
+    throw error;
+  }
   return payload;
 }
 
