@@ -121,16 +121,27 @@ export function createLocalImageStorageAdapter({
         if (!SAFE_ID.test(name)) continue;
         try {
           const info = await lstat(path.join(root, name));
-          if (!info.isFile() || info.isSymbolicLink()) continue;
+          if (!info.isFile() || info.isSymbolicLink() || info.size < 1 || info.size > maxBytes) continue;
           const contentType = Object.entries(FORMATS).find(([, value]) => value.extension === path.extname(name).toLowerCase())?.[0];
           if (!contentType) continue;
-          images.push(Object.freeze({
-            id: name,
-            url: "/media/" + name,
-            contentType,
-            size: info.size,
-            modifiedAt: info.mtime.toISOString()
-          }));
+          // Listing is also a trust boundary: don't advertise files that the
+          // media route would refuse to serve because their contents changed.
+          const handle = await open(path.join(root, name), constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+          try {
+            const current = await handle.stat();
+            if (!current.isFile() || current.size < 1 || current.size > maxBytes) continue;
+            const bytes = await handle.readFile();
+            if (bytes.length < 1 || bytes.length > maxBytes || !FORMATS[contentType].matches(bytes)) continue;
+            images.push(Object.freeze({
+              id: name,
+              url: "/media/" + name,
+              contentType,
+              size: bytes.length,
+              modifiedAt: current.mtime.toISOString()
+            }));
+          } finally {
+            await handle.close();
+          }
         } catch (error) {
           if (error.code !== "ENOENT") throw error;
         }

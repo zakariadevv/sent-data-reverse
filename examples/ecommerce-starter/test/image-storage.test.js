@@ -200,3 +200,21 @@ test("refuses oversized or signature-mismatched files already present on disk", 
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test("omits oversized and signature-mismatched files from the media library", async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), "sdr-image-list-tampered-"));
+  const oversizedId = "12345678-1234-4234-8234-123456789abc.png";
+  const spoofedId = "12345678-1234-4234-8234-123456789abd.png";
+  const validId = "12345678-1234-4234-8234-123456789abe.png";
+  try {
+    await writeFile(path.join(directory, oversizedId), Buffer.alloc(17, 1));
+    await writeFile(path.join(directory, spoofedId), Buffer.from("not a png"));
+    await writeFile(path.join(directory, validId), png);
+    const storage = createLocalImageStorageAdapter({ directory, maxBytes: 16 });
+    assert.deepEqual((await storage.list()).map(image => image.id), [validId]);
+    // Invalid files still consume disk space and therefore remain in quota usage.
+    assert.deepEqual(await storage.usage(), { count: 3, totalBytes: 17 + 9 + png.length });
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
