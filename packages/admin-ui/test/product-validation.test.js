@@ -18,6 +18,7 @@ class FakeElement {
   append(...nodes) { this.children.push(...nodes); }
   replaceChildren(...nodes) { this.children = [...nodes]; }
   setAttribute(name, value) { this.attributes[name] = String(value); }
+  getAttribute(name) { return this.attributes[name] ?? null; }
   addEventListener(name, callback) { this.listeners[name] = callback; }
 }
 function fakeRoot() {
@@ -74,24 +75,24 @@ test("validates product catalog constraints before sending a save request", asyn
   assert.match(status().textContent, /lowercase/i);
 
   inputs()[5].value = "ceramic-mug";
-  inputs()[3].value = "-1";
+  inputs()[8].value = "-1";
   await save().listeners.click();
   assert.equal(putCount(), 0);
   assert.match(status().textContent, /between 0 and 1,000,000/i);
 
-  inputs()[3].value = "18";
-  inputs()[4].value = "x".repeat(501);
+  inputs()[8].value = "18";
+  inputs()[7].value = "x".repeat(501);
   await save().listeners.click();
   assert.equal(putCount(), 0);
   assert.match(status().textContent, /at most 500/i);
 
-  inputs()[4].value = "A mug";
-  inputs()[2].value = "0".repeat(2049);
+  inputs()[7].value = "A mug";
+  inputs()[9].value = "0".repeat(2049);
   await save().listeners.click();
   assert.equal(putCount(), 0);
   assert.match(status().textContent, /2,048/i);
 
-  inputs()[2].value = "https://cdn.example.com/mug.jpg";
+  inputs()[9].value = "https://cdn.example.com/mug.jpg";
   await save().listeners.click();
   assert.equal(putCount(), 1);
   dashboard.destroy();
