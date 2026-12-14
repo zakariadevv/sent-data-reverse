@@ -429,6 +429,8 @@ test("image uploads require an admin session and CSRF token, and media is served
   assert.equal(media.status, 200);
   assert.equal(media.headers.get("content-type"), "image/png");
   assert.equal(media.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(media.headers.get("cross-origin-resource-policy"), "same-origin");
+  assert.equal(media.headers.get("content-disposition"), `inline; filename="${result.url.split("/").at(-1)}"`);
   assert.deepEqual(Buffer.from(await media.arrayBuffer()), png);
 
   const missing = await fetch(`${base}/media/../server.js`);
