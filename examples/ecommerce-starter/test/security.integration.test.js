@@ -445,6 +445,35 @@ test("image uploads require an admin session and CSRF token, and media is served
   });
   assert.equal(csrfDeniedDelete.status, 403);
 
+  const catalogResponse = await fetch(`${base}/sdr/public/values`);
+  const catalog = (await catalogResponse.json()).values["products.catalog"];
+  catalog[0].imageUrl = result.url;
+  const assigned = await fetch(`${base}/sdr/admin-api/values/products.catalog`, {
+    method: "PUT",
+    headers: { cookie, "x-csrf-token": csrfToken, "content-type": "application/json" },
+    body: JSON.stringify({ value: catalog })
+  });
+  assert.equal(assigned.status, 200);
+
+  const blockedDelete = await fetch(`${base}/admin/images/${result.url.split("/").at(-1)}`, {
+    method: "DELETE",
+    headers: { cookie, "x-csrf-token": csrfToken }
+  });
+  assert.equal(blockedDelete.status, 409);
+  assert.deepEqual(await blockedDelete.json(), {
+    error: "Image is still assigned to one or more products.",
+    code: "SDR_IMAGE_IN_USE",
+    productIds: ["canvas-bag"]
+  });
+
+  delete catalog[0].imageUrl;
+  const unassigned = await fetch(`${base}/sdr/admin-api/values/products.catalog`, {
+    method: "PUT",
+    headers: { cookie, "x-csrf-token": csrfToken, "content-type": "application/json" },
+    body: JSON.stringify({ value: catalog })
+  });
+  assert.equal(unassigned.status, 200);
+
   const deleted = await fetch(`${base}/admin/images/${result.url.split("/").at(-1)}`, {
     method: "DELETE",
     headers: { cookie, "x-csrf-token": csrfToken }

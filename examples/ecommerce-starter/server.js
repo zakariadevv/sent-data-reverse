@@ -193,6 +193,18 @@ const server = createServer(async (request, response) => {
       if (typeof csrf !== "string" || !safeEqual(csrf, request.session.csrfToken)) {
         return sendJson(response, 403, { error: "Invalid CSRF token." });
       }
+      const imageUrl = "/media/" + deleteImageMatch[1];
+      const catalog = await sdr.value("products.catalog");
+      const references = catalog
+        .filter(product => product.imageUrl === imageUrl)
+        .map(product => product.id);
+      if (references.length) {
+        return sendJson(response, 409, {
+          error: "Image is still assigned to one or more products.",
+          code: "SDR_IMAGE_IN_USE",
+          productIds: references
+        });
+      }
       const deleted = await imageStorage.delete(deleteImageMatch[1]);
       if (!deleted) return sendJson(response, 404, { error: "Image not found." });
       return sendJson(response, 200, { deleted: true });
