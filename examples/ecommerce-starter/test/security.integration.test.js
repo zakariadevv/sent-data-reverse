@@ -603,7 +603,7 @@ test("admin can export and restore a validated store backup with session and CSR
   assert.equal(changed.status, 200);
 
   const invalid = structuredClone(backup);
-  invalid.values["store.currency"] = "not-a-currency";
+  invalid.values["store.currency"] = "usd";
   const rejected = await fetch(`${base}/admin/restore`, {
     method: "POST",
     headers: { cookie, "x-csrf-token": csrfToken, "content-type": "application/json" },
