@@ -102,8 +102,11 @@ if (!csrfResponse.ok) {
     const gallery = document.createElement("div");
     const galleryStatus = document.createElement("p");
     refresh.type = "button";
-    refresh.textContent = "Refresh images";
-    refresh.addEventListener("click", loadImageLibrary);
+    refresh.textContent = "Refresh library & usage";
+    refresh.addEventListener("click", () => {
+      loadImageUsage();
+      loadImageLibrary();
+    });
     usageRoot.replaceChildren(heading, details, refresh, galleryStatus, gallery);
     gallery.setAttribute("aria-label", "Uploaded image library");
     gallery.style.display = "grid";
@@ -122,7 +125,6 @@ if (!csrfResponse.ok) {
       return `${value.toFixed(1)} ${unit}`;
     }
     async function loadImageUsage() {
-      refresh.disabled = true;
       details.textContent = "Loading image storage usage…";
       try {
         const response = await fetch("/admin/image-usage", { credentials: "same-origin", cache: "no-store" });
@@ -131,8 +133,6 @@ if (!csrfResponse.ok) {
         details.textContent = `${payload.count} / ${payload.maxImages} images · ${formatBytes(payload.totalBytes)} / ${formatBytes(payload.maxTotalBytes)} used · ${formatBytes(payload.maxBytesPerImage)} maximum per image`;
       } catch (error) {
         details.textContent = error.message || "Could not load image storage usage.";
-      } finally {
-        refresh.disabled = false;
       }
     }
     async function loadImageLibrary() {
@@ -152,6 +152,7 @@ if (!csrfResponse.ok) {
           const card = document.createElement("article");
           const image = document.createElement("img");
           const meta = document.createElement("p");
+          const copy = document.createElement("button");
           const remove = document.createElement("button");
           image.src = item.url;
           image.alt = item.id;
@@ -160,7 +161,20 @@ if (!csrfResponse.ok) {
           image.style.aspectRatio = "1";
           image.style.objectFit = "contain";
           image.style.background = "#f3f4f6";
-          meta.textContent = `${item.contentType} · ${formatBytes(item.size)}`;
+          const modified = new Date(item.modifiedAt);
+          const modifiedLabel = Number.isNaN(modified.getTime()) ? "Date unavailable" : `Added ${modified.toLocaleString()}`;
+          meta.textContent = `${item.contentType} · ${formatBytes(item.size)} · ${modifiedLabel}`;
+          copy.type = "button";
+          copy.textContent = "Copy image URL";
+          copy.addEventListener("click", async () => {
+            try {
+              if (!navigator.clipboard?.writeText) throw new Error("Clipboard access is unavailable in this browser context.");
+              await navigator.clipboard.writeText(new URL(item.url, window.location.href).href);
+              galleryStatus.textContent = `Copied URL for ${item.id}.`;
+            } catch (error) {
+              galleryStatus.textContent = error.message || "Could not copy image URL.";
+            }
+          });
           remove.type = "button";
           remove.textContent = "Delete image";
           remove.addEventListener("click", async () => {
@@ -184,7 +198,7 @@ if (!csrfResponse.ok) {
               remove.disabled = false;
             }
           });
-          card.append(image, meta, remove);
+          card.append(image, meta, copy, remove);
           gallery.append(card);
         }
       } catch (error) {
