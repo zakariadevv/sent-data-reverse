@@ -43,6 +43,10 @@ export const storeSchema = {
   },
   "products.catalog": {
     type: "array",
+    editor: "products",
+    group: "Products",
+    label: "Product catalog",
+    description: "Add, edit, or remove products. Product IDs must be unique lowercase slugs; prices are numeric.",
     default: [
       {
         "id": "canvas-bag",
