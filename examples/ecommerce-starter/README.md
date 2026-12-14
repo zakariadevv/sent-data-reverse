@@ -42,7 +42,9 @@ The demo uses signed, HttpOnly, SameSite=Strict cookies, an in-memory eight-hour
 - The developer defines editable keys and validation in `schema.js`.
 - Only values explicitly marked `public: true` are returned to the storefront.
 - Product catalog values are validated server-side, including optional HTTPS product image URLs.
-- The product editor accepts an image URL; the storefront renders it without uploading files or requiring a storage provider.
+- The product editor accepts an image URL; the storefront renders it without requiring a storage provider.
+- The starter exposes an authenticated `POST /sdr/images` upload endpoint and serves uploaded files from `/media/:id`. The local image adapter accepts JPEG, PNG, GIF, and WebP, verifies file signatures, and enforces a 5 MiB default size limit.
+- Set `SDR_IMAGE_DIR` to a persistent directory and `SDR_IMAGE_MAX_BYTES` to a positive byte limit. Replace the local adapter with an object-storage implementation of `put`, `get`, and `delete` for production/serverless deployments. Image storage is separate from SDR value storage and publishing.
 - The browser dashboard uses a same-origin bridge; the SDR bearer token never reaches browser code.
 - Login, permission check, and CSRF validation are demonstrated in the sample server.
 
