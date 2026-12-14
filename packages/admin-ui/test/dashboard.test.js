@@ -424,7 +424,7 @@ test("uploads a product image through the authenticated image endpoint", async (
   fileInput.files = [{ type: "image/png", name: "bag.png" }];
   const upload = walk(root, (node) => node.tagName === "button").find((button) => button.textContent === "Upload image");
   await upload.listeners.click();
-  assert.equal(calls.at(-1).url, "/sdr/admin-api/images");
+  assert.equal(calls.at(-1).url, "/sdr/images");
   assert.equal(calls.at(-1).options.headers["x-csrf-token"], "csrf");
   assert.equal(calls.at(-1).options.headers["content-type"], "image/png");
   assert.equal(walk(root, (node) => node.tagName === "input" && node.type === "text").at(-1).value, "/media/image.png");
