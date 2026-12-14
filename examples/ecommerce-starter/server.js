@@ -236,6 +236,16 @@ const server = createServer(async (request, response) => {
       response.writeHead(303, { location: "/admin/login", "cache-control": "no-store" });
       return response.end();
     }
+    if (pathname === "/admin/image-usage" && request.method === "GET") {
+      if (request.session?.user?.canManageStore !== true) return sendJson(response, 401, { error: "Unauthorized" });
+      const usage = await imageStorage.usage();
+      return sendJson(response, 200, {
+        ...usage,
+        maxImages: IMAGE_MAX_COUNT,
+        maxTotalBytes: IMAGE_MAX_TOTAL_BYTES,
+        maxBytesPerImage: IMAGE_MAX_BYTES
+      });
+    }
     if (pathname === "/admin/csrf" && request.method === "GET") {
       if (!request.session) return sendJson(response, 401, { error: "Unauthorized" });
       return sendJson(response, 200, { csrfToken: request.session.csrfToken });
