@@ -15,7 +15,7 @@
     </form>
     <section id="sdr-backup" aria-labelledby="sdr-backup-heading">
       <h2 id="sdr-backup-heading">Store backup</h2>
-      <p>Export all managed store values or restore a compatible SDR backup. The import preview checks the file format and shows its creation date and value count before confirmation; the server remains responsible for full schema validation.</p>
+      <p>Export all managed store values or restore a compatible SDR backup. Uploaded image files are stored separately and are not included. Keep a separate copy of the image storage directory. The import preview checks the file format and shows its creation date and value count before confirmation; the server remains responsible for full schema validation.</p>
       <button type="button" data-backup-export>Download backup</button>
       <label>Restore backup <input type="file" accept="application/json,.json" data-backup-import></label>
       <p data-backup-status role="status" aria-live="polite"></p>
