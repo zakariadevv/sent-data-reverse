@@ -478,6 +478,9 @@ test("image uploads require an admin session and CSRF token, and media is served
   assert.equal(assignedLibrary.status, 200);
   const assignedImages = (await assignedLibrary.json()).images;
   assert.deepEqual(assignedImages.find(image => image.url === result.url).productIds, ["canvas-bag"]);
+  assert.deepEqual(assignedImages.find(image => image.url === result.url).products, [
+    { id: "canvas-bag", name: "Everyday Canvas Bag" }
+  ]);
 
   assert.equal(blockedDelete.status, 409);
   assert.deepEqual(await blockedDelete.json(), {

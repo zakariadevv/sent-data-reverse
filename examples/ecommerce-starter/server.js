@@ -215,15 +215,19 @@ const server = createServer(async (request, response) => {
       const productsByImage = new Map();
       for (const product of catalog) {
         if (typeof product.imageUrl !== "string") continue;
-        const productIds = productsByImage.get(product.imageUrl) || [];
-        productIds.push(product.id);
-        productsByImage.set(product.imageUrl, productIds);
+        const products = productsByImage.get(product.imageUrl) || [];
+        products.push({ id: product.id, name: product.name });
+        productsByImage.set(product.imageUrl, products);
       }
       return sendJson(response, 200, {
-        images: images.map(image => ({
-          ...image,
-          productIds: productsByImage.get(image.url) || []
-        }))
+        images: images.map(image => {
+          const products = productsByImage.get(image.url) || [];
+          return {
+            ...image,
+            productIds: products.map(product => product.id),
+            products
+          };
+        })
       });
     }
     const deleteImageMatch = pathname.match(/^[/]admin[/]images[/]([^/]+)$/);
