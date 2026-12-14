@@ -16,6 +16,17 @@ function element(document, tag, attributes = {}, text = undefined) {
 }
 
 
+function isSafeProductImageUrl(value) {
+  if (/^[/]media[/][0-9a-f-]{36}[.](?:jpg|png|gif|webp)$/i.test(value)) return true;
+  if (!value) return false;
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "https:" && !parsed.username && !parsed.password;
+  } catch {
+    return false;
+  }
+}
+
 function createProductListEditor(document, initialValue, uploadImage, listImages) {
   let products = Array.isArray(initialValue) ? initialValue.map((item) => ({ ...item })) : [];
   const root = element(document, "div", { className: "sdr-product-list" });
@@ -36,11 +47,15 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
   function updateImageSummary() {
     const total = rows.length;
     const missing = rows.filter((row) => !row.imageUrl.value.trim()).length;
+    const invalid = rows.filter((row) => {
+      const value = row.imageUrl.value.trim();
+      return value.length > 0 && !isSafeProductImageUrl(value);
+    }).length;
     imageSummary.textContent = total === 0
       ? "No products in the catalog."
-      : missing === 0
-        ? `All ${total} products have images.`
-        : `${missing} of ${total} products are missing images.`;
+      : missing === 0 && invalid === 0
+        ? `All ${total} products have valid images.`
+        : `${missing} missing image(s); ${invalid} invalid image URL(s).`;
   }
 
   function render() {
@@ -73,16 +88,13 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
       });
       function updateImagePreview() {
         const value = controls.imageUrl.value.trim();
-        imageStatus.textContent = value ? "Product image assigned." : "Missing product image.";
-        let safeUrl = false;
-        if (/^[/]media[/][0-9a-f-]{36}[.](?:jpg|png|gif|webp)$/i.test(value)) {
-          safeUrl = true;
-        } else if (value) {
-          try {
-            const parsed = new URL(value);
-            safeUrl = parsed.protocol === "https:" && !parsed.username && !parsed.password;
-          } catch {}
-        }
+        const safeUrl = isSafeProductImageUrl(value);
+        imageStatus.textContent = !value
+          ? "Missing product image."
+          : safeUrl
+            ? "Product image assigned."
+            : "Invalid image URL. Use HTTPS or an uploaded media path.";
+        updateImageSummary();
         imagePreview.hidden = !safeUrl;
         if (safeUrl) {
           imagePreview.src = value;

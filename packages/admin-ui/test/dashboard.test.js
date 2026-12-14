@@ -526,6 +526,10 @@ test("previews only safe HTTPS and local media product image URLs", async () => 
   imageUrl.listeners.input();
   assert.equal(preview.hidden, true);
   assert.equal(preview.src, "");
+  const imageStatus = walk(root, node => node.className === "sdr-product-image-status")[0];
+  assert.equal(imageStatus.textContent, "Invalid image URL. Use HTTPS or an uploaded media path.");
+  const summary = walk(root, node => node.className === "sdr-product-image-summary")[0];
+  assert.equal(summary.textContent, "0 missing image(s); 1 invalid image URL(s).");
 
   imageUrl.value = "https://cdn.example.com/old.png";
   imageUrl.listeners.input();
@@ -540,6 +544,8 @@ test("previews only safe HTTPS and local media product image URLs", async () => 
   imageUrl.listeners.input();
   assert.equal(preview.hidden, false);
   assert.equal(preview.src, imageUrl.value);
+  assert.equal(imageStatus.textContent, "Product image assigned.");
+  assert.equal(summary.textContent, "All 1 products have valid images.");
 
   dashboard.destroy();
 });
