@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createLocalImageStorageAdapter } from "../image-storage.js";
@@ -69,4 +69,23 @@ test("serializes concurrent uploads so quotas cannot be exceeded in one process"
     assert.equal(results.filter(result => result.status === "rejected" && result.reason.statusCode === 507).length, 1);
     assert.deepEqual(await storage.usage(), { count: 1, totalBytes: 12 });
   } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+
+test("does not expose or count symlinks placed in the image directory", async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), "sdr-image-symlink-"));
+  const outside = path.join(directory, "..", "sdr-outside-" + process.pid + ".png");
+  const linkId = "12345678-1234-4234-8234-123456789abc.png";
+  try {
+    await writeFile(outside, png);
+    await symlink(outside, path.join(directory, linkId));
+    const storage = createLocalImageStorageAdapter({ directory });
+    assert.equal(await storage.get(linkId), undefined);
+    assert.deepEqual(await storage.usage(), { count: 0, totalBytes: 0 });
+    assert.equal(await storage.delete(linkId), true);
+    assert.deepEqual(await storage.get(linkId), undefined);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+    await rm(outside, { force: true });
+  }
 });
