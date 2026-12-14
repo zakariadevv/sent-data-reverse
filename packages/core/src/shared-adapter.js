@@ -44,6 +44,10 @@ export function createSharedAdapter({ storage, transport }) {
     adapter.compareAndSet = (key, expectedValue, nextValue) =>
       storage.compareAndSet(key, expectedValue, nextValue);
   }
+  if (typeof storage.compareAndDelete === "function") {
+    adapter.compareAndDelete = (key, expectedValue) =>
+      storage.compareAndDelete(key, expectedValue);
+  }
 
   return Object.freeze(adapter);
 }
