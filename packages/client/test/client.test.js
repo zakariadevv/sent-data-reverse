@@ -186,3 +186,44 @@ test("SSE transport validates EventSource availability", () => {
     root: root([]), transport: "sse", eventSourceImpl: undefined
   }), /EventSource implementation/);
 });
+
+
+test("SSE transport reconciles to the latest snapshot after a reconnect", async () => {
+  let instance;
+  class ReconnectingEventSource {
+    constructor() {
+      this.listeners = new Map();
+      this.closed = false;
+      instance = this;
+    }
+    addEventListener(name, callback) { this.listeners.set(name, callback); }
+    emit(values) { this.listeners.get("update")({ data: JSON.stringify({ values }) }); }
+    disconnect() { this.onerror?.(new Error("connection lost")); }
+    close() { this.closed = true; }
+  }
+
+  const node = element("site.title");
+  const updates = [];
+  const errors = [];
+  const client = connectSdr({
+    root: root([node]),
+    transport: "sse",
+    eventSourceImpl: ReconnectingEventSource,
+    onUpdate: values => updates.push(values["site.title"]),
+    onError: error => errors.push(error.message)
+  });
+
+  instance.emit({ "site.title": "Before disconnect" });
+  await client.ready;
+  instance.disconnect();
+  assert.equal(errors.length, 1);
+
+  // EventSource reconnects automatically; the server's first event on each
+  // connection is a fresh authoritative snapshot, not a replay of old events.
+  instance.emit({ "site.title": "Latest after reconnect" });
+  assert.equal(node.textContent, "Latest after reconnect");
+  assert.deepEqual(updates, ["Before disconnect", "Latest after reconnect"]);
+
+  client.stop();
+  assert.equal(instance.closed, true);
+});
