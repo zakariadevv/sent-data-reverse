@@ -112,12 +112,29 @@ test("e-commerce starter protects admin routes, writes, and logout with session 
   // The bridge treats any failed authorization check (including CSRF) as unauthorized.
   assert.equal(csrfDenied.status, 401);
 
+  const eventResponse = await fetch(`${base}/sdr/public/events`);
+  assert.equal(eventResponse.status, 200);
+  assert.match(eventResponse.headers.get("content-type") || "", /text\/event-stream/);
+  const eventReader = eventResponse.body.getReader();
+  const decoder = new TextDecoder();
+  const initialEvent = await eventReader.read();
+  assert.match(decoder.decode(initialEvent.value), /event: update/);
+
   const saved = await fetch(`${base}/sdr/admin-api/values/store.name`, {
     method: "PUT",
     headers: { cookie, "content-type": "application/json", "x-csrf-token": csrfToken },
     body: JSON.stringify({ value: "Protected Store" })
   });
   assert.equal(saved.status, 200);
+
+  let liveEvent = "";
+  for (let attempt = 0; attempt < 10 && !liveEvent.includes("Protected Store"); attempt += 1) {
+    const chunk = await eventReader.read();
+    assert.equal(chunk.done, false, "SSE stream should stay open for live updates");
+    liveEvent += decoder.decode(chunk.value);
+  }
+  assert.match(liveEvent, /Protected Store/);
+  await eventReader.cancel();
 
   const storefront = await fetch(base);
   assert.equal(storefront.status, 200);
