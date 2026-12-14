@@ -35,13 +35,16 @@ test("encodes keys and supports get, update, and reset", async () => {
       assert.deepEqual(JSON.parse(options.body), { value: "New" });
       return json({ value: "New" });
     }
-    if (options.method === "DELETE") return json({ value: "Default", reset: true });
+    if (options.method === "DELETE") {
+      if (options.body) assert.deepEqual(JSON.parse(options.body), { expectedStoredValueExists: true, expectedStoredValue: "Old" });
+      return json({ value: "Default", reset: true });
+    }
     return json({ value: "Current" });
   });
   const admin = createSdrAdmin({ baseUrl: "https://example.test", token, fetchImpl });
   assert.equal(await admin.getValue("title/main"), "Current");
   assert.equal(await admin.setValue("title/main", "New"), "New");
-  assert.equal(await admin.resetValue("title/main"), "Default");
+  assert.equal(await admin.resetValue("title/main", { expectedStoredValueExists: true, expectedStoredValue: "Old" }), "Default");
 });
 
 test("surfaces API errors with status and rejects weak configuration", async () => {
