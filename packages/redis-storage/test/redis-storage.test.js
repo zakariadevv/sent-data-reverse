@@ -8,7 +8,15 @@ function createFakeRedis() {
     values,
     async get(key) { return values.has(key) ? values.get(key) : null; },
     async set(key, value) { values.set(key, value); return "OK"; },
-    async del(key) { return values.delete(key) ? 1 : 0; }
+    async del(key) { return values.delete(key) ? 1 : 0; },
+    async eval(_script, { keys, arguments: args }) {
+      const [key] = keys;
+      const [expectedExists, expectedSerialized, nextSerialized] = args;
+      const current = values.get(key);
+      if (expectedExists === "0" ? current !== undefined : current !== expectedSerialized) return 0;
+      values.set(key, nextSerialized);
+      return 1;
+    }
   };
 }
 
@@ -50,4 +58,20 @@ test("rejects invalid clients, keys, and non-JSON values", async () => {
   await assert.rejects(storage.get(""), /non-empty string/);
   await assert.rejects(storage.set("x", undefined), /JSON-serializable/);
   await assert.rejects(storage.set("x", 1n), /JSON-serializable/);
+});
+
+test("compareAndSet atomically accepts the expected value and rejects stale values", async () => {
+  const client = createFakeRedis();
+  const storage = createRedisStorage({ client });
+  assert.equal(await storage.compareAndSet("title", undefined, "First"), true);
+  assert.equal(await storage.compareAndSet("title", undefined, "Stale"), false);
+  assert.equal(await storage.compareAndSet("title", "First", "Second"), true);
+  assert.equal(await storage.get("title"), "Second");
+});
+
+test("requires Redis eval support for atomic compareAndSet", async () => {
+  const client = createFakeRedis();
+  delete client.eval;
+  const storage = createRedisStorage({ client });
+  await assert.rejects(storage.compareAndSet("title", undefined, "First"), /eval/);
 });
