@@ -79,6 +79,7 @@ export function mountSdrAdminUI({
   let destroyed = false;
   let schema = {};
   let values = {};
+  let storedValues = {};
   const controls = new Map();
   const status = element(document, "p", { role: "status", "aria-live": "polite" }, "Loading SDR settings…");
 
@@ -137,17 +138,28 @@ export function mountSdrAdminUI({
         save.disabled = true;
         try {
           const value = parseField(definition, control);
+          const stored = storedValues[key] || { exists: false };
           const result = await api("/values/" + encodeURIComponent(key), {
             method: "PUT",
-            body: JSON.stringify({ value })
+            body: JSON.stringify({
+              value,
+              expectedStoredValueExists: stored.exists === true,
+              ...(stored.exists === true ? { expectedStoredValue: stored.value } : {})
+            })
           });
           values[key] = result.value;
+          storedValues[key] = { exists: true, value: result.value };
           if (definition.type === "object" || definition.type === "array") control.value = JSON.stringify(result.value, null, 2);
           else if (definition.type === "boolean") control.checked = result.value;
           else control.value = String(result.value);
           setStatus("Saved " + key + ".");
         } catch (error) {
-          setStatus(error.message || "Could not save this value.", true);
+          if (error.status === 409 || error.code === "SDR_CONFLICT") {
+            await refresh();
+            setStatus("This value changed elsewhere. The latest value has been reloaded; review it before saving again.", true);
+          } else {
+            setStatus(error.message || "Could not save this value.", true);
+          }
         } finally {
           save.disabled = false;
         }
@@ -179,14 +191,18 @@ export function mountSdrAdminUI({
   async function refresh() {
     setStatus("Loading SDR settings…");
     try {
-      const [schemaResult, valuesResult] = await Promise.all([api("/schema"), api("/values")]);
+      const [schemaResult, valuesResult, storedResult] = await Promise.all([
+        api("/schema"), api("/values"), api("/stored-values")
+      ]);
       if (destroyed) return;
       if (!schemaResult.schema || typeof schemaResult.schema !== "object" ||
-          !valuesResult.values || typeof valuesResult.values !== "object") {
+          !valuesResult.values || typeof valuesResult.values !== "object" ||
+          !storedResult.values || typeof storedResult.values !== "object") {
         throw new Error("The admin API returned an invalid schema or values object.");
       }
       schema = schemaResult.schema;
       values = valuesResult.values;
+      storedValues = storedResult.values;
       render();
       setStatus("Settings loaded.");
     } catch (error) {
