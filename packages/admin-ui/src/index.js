@@ -199,7 +199,7 @@ export function mountSdrAdminUI({
         list.append(group);
       }
       const section = element(document, "section", { className: "sdr-admin-field" });
-      const label = element(document, "label", { className: "sdr-admin-label" }, definition.label || key);
+      const label = element(document, definition.editor === "products" ? "div" : "label", { className: "sdr-admin-label" }, definition.label || key);
       const fieldKey = element(document, "small", { className: "sdr-admin-key" }, key);
       const typeHint = element(document, "small", { className: "sdr-admin-type" }, definition.type);
       const current = values[key];
