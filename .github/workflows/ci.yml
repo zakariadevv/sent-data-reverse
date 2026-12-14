@@ -12,6 +12,16 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -19,7 +29,11 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
+      - name: Install optional Redis test client
+        run: npm install --no-save --package-lock=false redis@^4
       - name: Run syntax checks
         run: npm run check
       - name: Run tests
         run: npm test
+        env:
+          SDR_REDIS_URL: redis://localhost:6379
