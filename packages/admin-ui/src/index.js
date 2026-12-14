@@ -39,6 +39,12 @@ async function request(fetchImpl, url, options = {}) {
 }
 
 function parseField(definition, control) {
+  if (definition.type === "select") {
+    if (!Array.isArray(definition.options) || !definition.options.includes(control.value)) {
+      throw new Error("Choose one of the available options.");
+    }
+    return control.value;
+  }
   if (definition.type === "boolean") return control.checked;
   if (definition.type === "number") {
     if (control.value.trim() === "") throw new Error("Enter a number.");
@@ -64,7 +70,7 @@ function parseField(definition, control) {
  * The API base must point to the host application's authenticated bridge.
  * headers() can provide an application CSRF header when required by its framework.
  *
- * Optional presentation metadata: label, description and placeholder.
+ * Optional presentation metadata: label, description, placeholder, and select options.
  * These properties affect only the dashboard; validation remains server-side.
  */
 export function mountSdrAdminUI({
@@ -129,7 +135,18 @@ export function mountSdrAdminUI({
       const current = values[key];
       let control;
 
-      if (definition.type === "boolean") {
+      if (definition.type === "select") {
+        if (!Array.isArray(definition.options) || definition.options.length === 0 ||
+            definition.options.some((option) => typeof option !== "string")) {
+          throw new Error(`Select field "${key}" must define a non-empty string options array.`);
+        }
+        control = element(document, "select", { name: key });
+        for (const optionValue of definition.options) {
+          control.append(element(document, "option", { value: optionValue }, optionValue));
+        }
+        control.value = current == null ? "" : String(current);
+        label.append(control);
+      } else if (definition.type === "boolean") {
         control = element(document, "input", { type: "checkbox", name: key });
         control.checked = Boolean(current);
         label.append(control);
