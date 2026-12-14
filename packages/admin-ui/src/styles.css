@@ -17,7 +17,8 @@
   font-weight: 600;
 }
 .sdr-admin-field input:not([type="checkbox"]),
-.sdr-admin-field input[type="url"] {
+.sdr-admin-field input[type="url"],
+.sdr-admin-field input[type="file"] {
   box-sizing: border-box;
   width: 100%;
   padding: 0.65rem 0.75rem;
