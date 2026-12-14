@@ -100,6 +100,7 @@ if (!csrfResponse.ok) {
     const details = document.createElement("p");
     const refresh = document.createElement("button");
     const filter = document.createElement("input");
+    const usageFilter = document.createElement("select");
     const gallery = document.createElement("div");
     const galleryStatus = document.createElement("p");
     refresh.type = "button";
@@ -107,11 +108,23 @@ if (!csrfResponse.ok) {
     filter.type = "search";
     filter.placeholder = "Filter images by ID or format";
     filter.setAttribute("aria-label", "Filter media library");
+    usageFilter.setAttribute("aria-label", "Filter images by product usage");
+    for (const [value, label] of [
+      ["all", "All images"],
+      ["used", "Used by products"],
+      ["unused", "Unused images"]
+    ]) {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = label;
+      usageFilter.append(option);
+    }
     refresh.addEventListener("click", async () => {
       await Promise.all([loadImageUsage(), loadImageLibrary()]);
     });
     filter.addEventListener("input", renderImageLibrary);
-    usageRoot.replaceChildren(heading, details, refresh, filter, galleryStatus, gallery);
+    usageFilter.addEventListener("change", renderImageLibrary);
+    usageRoot.replaceChildren(heading, details, refresh, filter, usageFilter, galleryStatus, gallery);
     gallery.setAttribute("aria-label", "Uploaded image library");
     gallery.style.display = "grid";
     gallery.style.gridTemplateColumns = "repeat(auto-fill, minmax(150px, 1fr))";
@@ -143,9 +156,13 @@ if (!csrfResponse.ok) {
     function renderImageLibrary() {
       gallery.replaceChildren();
       const query = filter.value.trim().toLowerCase();
-      const visibleItems = imageItems.filter(item =>
-        `${item.id} ${item.contentType} ${item.url} ${item.productIds.join(" ")} ${item.products.map(product => product.name).join(" ")}`.toLowerCase().includes(query)
-      );
+      const visibleItems = imageItems.filter(item => {
+        const matchesQuery = `${item.id} ${item.contentType} ${item.url} ${item.productIds.join(" ")} ${item.products.map(product => product.name).join(" ")}`.toLowerCase().includes(query);
+        const matchesUsage = usageFilter.value === "all" ||
+          (usageFilter.value === "used" && item.products.length > 0) ||
+          (usageFilter.value === "unused" && item.products.length === 0);
+        return matchesQuery && matchesUsage;
+      });
       if (!visibleItems.length) {
         galleryStatus.textContent = imageItems.length
           ? "No images match this filter."
