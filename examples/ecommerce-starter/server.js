@@ -139,7 +139,9 @@ const sdr = createSdr({
 const sdrApi = createSdrHandler({ sdr, token: adminToken });
 const imageStorage = createLocalImageStorageAdapter({
   directory: process.env.SDR_IMAGE_DIR || join(dataDirectory, "images"),
-  maxBytes: IMAGE_MAX_BYTES
+  maxBytes: IMAGE_MAX_BYTES,
+  maxImages: IMAGE_MAX_COUNT,
+  maxTotalBytes: IMAGE_MAX_TOTAL_BYTES
 });
 const admin = createSdrAdmin({
   baseUrl: process.env.SDR_API_URL || `http://127.0.0.1:${port}`,
