@@ -9,11 +9,15 @@ function createFakeRedis() {
     async get(key) { return values.has(key) ? values.get(key) : null; },
     async set(key, value) { values.set(key, value); return "OK"; },
     async del(key) { return values.delete(key) ? 1 : 0; },
-    async eval(_script, { keys, arguments: args }) {
+    async eval(script, { keys, arguments: args }) {
       const [key] = keys;
       const [expectedExists, expectedSerialized, nextSerialized] = args;
       const current = values.get(key);
       if (expectedExists === "0" ? current !== undefined : current !== expectedSerialized) return 0;
+      if (script.includes('redis.call("DEL"')) {
+        values.delete(key);
+        return 1;
+      }
       values.set(key, nextSerialized);
       return 1;
     }
@@ -74,4 +78,19 @@ test("requires Redis eval support for atomic compareAndSet", async () => {
   delete client.eval;
   const storage = createRedisStorage({ client });
   await assert.rejects(storage.compareAndSet("title", undefined, "First"), /eval/);
+});
+
+
+test("compareAndDelete atomically deletes only the expected value", async () => {
+  const client = createFakeRedis();
+  const storage = createRedisStorage({ client });
+  assert.equal(await storage.compareAndDelete("missing", undefined), true);
+  await storage.set("title", "Current");
+  assert.equal(await storage.compareAndDelete("title", "Stale"), false);
+  assert.equal(await storage.get("title"), "Current");
+  assert.equal(await storage.compareAndDelete("title", "Current"), true);
+  assert.equal(await storage.get("title"), undefined);
+  await storage.set("title", "newer");
+  assert.equal(await storage.compareAndDelete("title", undefined), false);
+  assert.equal(await storage.get("title"), "newer");
 });
