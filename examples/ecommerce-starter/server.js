@@ -11,6 +11,7 @@ import { createSdrHandler } from "@sdr/core/http-handler";
 import { createSdrAdmin } from "@sdr/admin";
 import { createSdrAdminHandler } from "@sdr/admin/http-handler";
 import { storeSchema } from "./schema.js";
+import { createLoginRateLimiter } from "./login-rate-limiter.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.PORT || 3000);
@@ -31,10 +32,11 @@ function readPositiveSafeInteger(name, fallback) {
 const SESSION_TTL_MS = readPositiveSafeInteger("SDR_SESSION_TTL_MS", 8 * 60 * 60 * 1000);
 const SESSION_MAX_ACTIVE = readPositiveSafeInteger("SDR_SESSION_MAX_ACTIVE", 10_000);
 const sessions = new Map();
-const loginAttempts = new Map();
-const LOGIN_WINDOW_MS = readPositiveSafeInteger("SDR_LOGIN_WINDOW_MS", 15 * 60 * 1000);
-const LOGIN_MAX_ATTEMPTS = 5;
-const LOGIN_MAX_TRACKED_ADDRESSES = readPositiveSafeInteger("SDR_LOGIN_MAX_TRACKED_ADDRESSES", 10_000);
+const loginRateLimiter = createLoginRateLimiter({
+  windowMs: readPositiveSafeInteger("SDR_LOGIN_WINDOW_MS", 15 * 60 * 1000),
+  maxAttempts: 5,
+  maxTrackedAddresses: readPositiveSafeInteger("SDR_LOGIN_MAX_TRACKED_ADDRESSES", 10_000)
+});
 
 if (!adminToken || adminToken.length < 32) {
   throw new Error("Set SDR_ADMIN_TOKEN to a random secret of at least 32 characters.");
@@ -76,27 +78,7 @@ function loginRateLimitKey(request) {
   return request.socket.remoteAddress || "unknown";
 }
 function getLoginAttemptState(request) {
-  const key = loginRateLimitKey(request);
-  const now = Date.now();
-  let state = loginAttempts.get(key);
-  if (state && state.resetAt <= now) {
-    loginAttempts.delete(key);
-    state = undefined;
-  }
-  if (!state && loginAttempts.size >= LOGIN_MAX_TRACKED_ADDRESSES) {
-    for (const [address, attempt] of loginAttempts) {
-      if (attempt.resetAt <= now) loginAttempts.delete(address);
-    }
-    if (loginAttempts.size >= LOGIN_MAX_TRACKED_ADDRESSES) {
-      const nextAvailableAt = Math.min(...[...loginAttempts.values()].map(attempt => attempt.resetAt));
-      return { key, state: null, resetAt: nextAvailableAt };
-    }
-  }
-  if (!state) {
-    state = { count: 0, resetAt: now + LOGIN_WINDOW_MS };
-    loginAttempts.set(key, state);
-  }
-  return { key, state, resetAt: state.resetAt };
+  return loginRateLimiter.getState(loginRateLimitKey(request));
 }
 function makeSessionCapacity() {
   const now = Date.now();
@@ -179,11 +161,11 @@ const server = createServer(async (request, response) => {
       }
       const form = await readForm(request);
       if (!safeEqual(form.get("password") || "", adminPassword)) {
-        state.count += 1;
+        loginRateLimiter.recordFailure(state);
         response.writeHead(401, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
         return response.end(loginPage("Incorrect password."));
       }
-      loginAttempts.delete(key);
+      loginRateLimiter.clear(key);
       const capacity = makeSessionCapacity();
       if (!capacity.available) {
         response.setHeader("retry-after", String(capacity.retryAfter));
