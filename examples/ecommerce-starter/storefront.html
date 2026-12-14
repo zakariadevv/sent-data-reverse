@@ -57,7 +57,7 @@
 
     connectSdr({
       endpoint: "/sdr/public/values",
-      pollInterval: 5000,
+      transport: "sse",
       onUpdate: renderCatalog,
       onError: () => {
         status.textContent = "Could not sync store data. Retrying automatically…";
