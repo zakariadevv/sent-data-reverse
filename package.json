@@ -13,7 +13,7 @@
     "examples/*"
   ],
   "scripts": {
-    "test": "node --test packages/*/test/*.test.js",
-    "check": "node --check packages/core/src/index.js && node --check packages/core/src/shared-adapter.js && node --check packages/core/src/file-adapter.js && node --check packages/core/src/http-handler.js && node --check packages/redis-transport/src/index.js && node --check packages/client/src/index.js && node --check packages/admin/src/index.js && node --check packages/admin/src/http-handler.js && node --check packages/admin-ui/src/index.js && node --check examples/ecommerce-starter/server.js && node --check examples/ecommerce-starter/schema.js && node --check examples/ecommerce-starter/admin-entry.js && node --check packages/redis-storage/src/index.js"
+    "test": "node --test packages/*/test/*.test.js examples/ecommerce-starter/test/*.test.js",
+    "check": "node --check packages/core/src/index.js && node --check packages/core/src/shared-adapter.js && node --check packages/core/src/file-adapter.js && node --check packages/core/src/http-handler.js && node --check packages/redis-transport/src/index.js && node --check packages/client/src/index.js && node --check packages/admin/src/index.js && node --check packages/admin/src/http-handler.js && node --check packages/admin-ui/src/index.js && node --check examples/ecommerce-starter/server.js && node --check examples/ecommerce-starter/schema.js && node --check examples/ecommerce-starter/admin-entry.js && node --check packages/redis-storage/src/index.js && node --check examples/ecommerce-starter/test/security.integration.test.js"
   }
 }
