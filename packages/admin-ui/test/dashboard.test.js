@@ -82,6 +82,9 @@ test("saves and resets a value through the same-origin bridge", async () => {
   });
   await buttons[1].listeners.click();
   assert.equal(calls.at(-1).options.method, "DELETE");
+  assert.deepEqual(JSON.parse(calls.at(-1).options.body), {
+    expectedStoredValueExists: true, expectedStoredValue: "Current"
+  });
   assert.equal(input.value, "Default");
   assert.ok(calls.every((call) => !JSON.stringify(call.options).includes("Bearer")));
 });
@@ -130,6 +133,30 @@ test("reloads the latest value after a concurrent-edit conflict", async () => {
   input = walk(root, (node) => node.tagName === "input")[0];
   assert.equal(input.value, "Changed by another editor");
   assert.equal(putCount, 1);
+  assert.match(walk(root, (node) => node.tagName === "p" && node.getAttribute("role") === "status")[0].textContent, /changed elsewhere/i);
+  dashboard.destroy();
+});
+
+
+test("reloads the latest value after a concurrent reset conflict", async () => {
+  const root = fakeRoot();
+  let latest = "Original";
+  const fetchImpl = async (url, options = {}) => {
+    if (url.endsWith("/schema")) return { ok: true, status: 200, json: async () => ({ schema: { "site.title": { type: "string", default: "Default" } } }) };
+    if (url.endsWith("/stored-values")) return { ok: true, status: 200, json: async () => ({ values: { "site.title": { exists: true, value: latest } } }) };
+    if (url.endsWith("/values")) return { ok: true, status: 200, json: async () => ({ values: { "site.title": latest } }) };
+    if (options.method === "DELETE") {
+      latest = "Changed elsewhere";
+      return { ok: false, status: 409, json: async () => ({ error: "Concurrent modification detected.", code: "SDR_CONFLICT" }) };
+    }
+    throw new Error("Unexpected request");
+  };
+  const dashboard = mountSdrAdminUI({ root, fetchImpl });
+  await dashboard.ready;
+  const reset = walk(root, (node) => node.tagName === "button")[1];
+  await reset.listeners.click();
+  const input = walk(root, (node) => node.tagName === "input")[0];
+  assert.equal(input.value, "Changed elsewhere");
   assert.match(walk(root, (node) => node.tagName === "p" && node.getAttribute("role") === "status")[0].textContent, /changed elsewhere/i);
   dashboard.destroy();
 });
