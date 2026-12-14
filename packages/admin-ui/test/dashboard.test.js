@@ -464,6 +464,15 @@ test("previews only safe HTTPS and local media product image URLs", async () => 
   assert.equal(preview.hidden, true);
   assert.equal(preview.src, "");
 
+  imageUrl.value = "https://cdn.example.com/old.png";
+  imageUrl.listeners.input();
+  const clearImage = walk(root, node => node.tagName === "button").find(button => button.textContent === "Remove image");
+  assert.ok(clearImage);
+  clearImage.listeners.click();
+  assert.equal(imageUrl.value, "");
+  assert.equal(preview.hidden, true);
+  assert.equal(preview.src, "");
+
   imageUrl.value = "/media/123e4567-e89b-12d3-a456-426614174000.png";
   imageUrl.listeners.input();
   assert.equal(preview.hidden, false);
