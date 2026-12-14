@@ -50,6 +50,7 @@ function createProductListEditor(document, initialValue, uploadImage) {
       });
       const fileInput = element(document, "input", { type: "file", accept: "image/jpeg,image/png,image/gif,image/webp" });
       const upload = element(document, "button", { type: "button" }, "Upload image");
+      const uploadStatus = element(document, "small", {}, "");
       upload.addEventListener("click", async () => {
         const file = fileInput.files?.[0];
         if (!file) return;
@@ -58,13 +59,14 @@ function createProductListEditor(document, initialValue, uploadImage) {
           const result = await uploadImage(file);
           if (!result || typeof result.url !== "string" || !result.url.startsWith("/media/")) throw new Error("Image upload returned an invalid URL.");
           controls.imageUrl.value = result.url;
+          uploadStatus.textContent = "Image uploaded. Save the product to publish it.";
         } catch (error) {
-          throw error;
+          uploadStatus.textContent = error.message || "Image upload failed.";
         } finally {
           upload.disabled = false;
         }
       });
-      card.append(fileInput, upload, remove);
+      card.append(fileInput, upload, uploadStatus, remove);
       root.append(card);
       rows.push(controls);
     });
@@ -245,7 +247,7 @@ export function mountSdrAdminUI({
         if (!file || !["image/jpeg", "image/png", "image/gif", "image/webp"].includes(file.type)) {
           throw new Error("Choose a JPEG, PNG, GIF, or WebP image.");
         }
-        const response = await fetchImpl(apiBase + "/images", {
+        const response = await fetchImpl("/sdr/images", {
           method: "POST",
           headers: { ...headers(), "content-type": file.type },
           body: file,
