@@ -16,7 +16,7 @@ function element(document, tag, attributes = {}, text = undefined) {
 }
 
 
-function createProductListEditor(document, initialValue) {
+function createProductListEditor(document, initialValue, uploadImage) {
   let products = Array.isArray(initialValue) ? initialValue.map((item) => ({ ...item })) : [];
   const root = element(document, "div", { className: "sdr-product-list" });
   const rows = [];
@@ -25,7 +25,7 @@ function createProductListEditor(document, initialValue) {
     ["name", "Product name", "text"],
     ["description", "Description", "text"],
     ["price", "Price", "number"],
-    ["imageUrl", "Image URL (HTTPS)", "url"]
+    ["imageUrl", "Image URL or uploaded image path", "text"]
   ];
 
   function render() {
@@ -48,7 +48,23 @@ function createProductListEditor(document, initialValue) {
         products.splice(index, 1);
         render();
       });
-      card.append(remove);
+      const fileInput = element(document, "input", { type: "file", accept: "image/jpeg,image/png,image/gif,image/webp" });
+      const upload = element(document, "button", { type: "button" }, "Upload image");
+      upload.addEventListener("click", async () => {
+        const file = fileInput.files?.[0];
+        if (!file) return;
+        upload.disabled = true;
+        try {
+          const result = await uploadImage(file);
+          if (!result || typeof result.url !== "string" || !result.url.startsWith("/media/")) throw new Error("Image upload returned an invalid URL.");
+          controls.imageUrl.value = result.url;
+        } catch (error) {
+          throw error;
+        } finally {
+          upload.disabled = false;
+        }
+      });
+      card.append(fileInput, upload, remove);
       root.append(card);
       rows.push(controls);
     });
@@ -225,7 +241,23 @@ export function mountSdrAdminUI({
         control.checked = Boolean(current);
         label.append(control);
       } else if (definition.editor === "products" && definition.type === "array") {
-        control = createProductListEditor(document, current);
+        control = createProductListEditor(document, current, async (file) => {
+        if (!file || !["image/jpeg", "image/png", "image/gif", "image/webp"].includes(file.type)) {
+          throw new Error("Choose a JPEG, PNG, GIF, or WebP image.");
+        }
+        const response = await fetchImpl(apiBase + "/images", {
+          method: "POST",
+          headers: { ...headers(), "content-type": file.type },
+          body: file,
+          cache: "no-store",
+          credentials: "same-origin"
+        });
+        let payload;
+        try { payload = await response.json(); }
+        catch { throw new Error("Image upload returned an invalid response."); }
+        if (!response.ok) throw new Error(payload?.error || `Image upload failed (HTTP ${response.status}).`);
+        return payload;
+      });
         label.append(control.root);
       } else if (definition.type === "object" || definition.type === "array") {
         control = element(document, "textarea", { name: key, rows: 6 });
