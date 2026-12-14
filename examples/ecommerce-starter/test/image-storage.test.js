@@ -1,0 +1,41 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { createLocalImageStorageAdapter } from "../image-storage.js";
+
+const png = Buffer.from([137,80,78,71,13,10,26,10,0,0,0,0]);
+
+test("stores and retrieves validated image bytes with an opaque public URL", async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), "sdr-images-"));
+  try {
+    const storage = createLocalImageStorageAdapter({ directory });
+    const saved = await storage.put({ bytes: png, contentType: "image/png" });
+    assert.match(saved.url, /^\/media\/[0-9a-f-]{36}\.png$/);
+    assert.equal(saved.contentType, "image/png");
+    assert.deepEqual(await storage.get(saved.id), { bytes: png, contentType: "image/png" });
+    assert.equal(await storage.delete(saved.id), true);
+    assert.equal(await storage.get(saved.id), undefined);
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+test("rejects spoofed formats, unsupported types, and oversized images", async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), "sdr-images-"));
+  try {
+    const storage = createLocalImageStorageAdapter({ directory, maxBytes: 8 });
+    await assert.rejects(storage.put({ bytes: Buffer.from("not png!"), contentType: "image/png" }), /valid JPEG/);
+    await assert.rejects(storage.put({ bytes: png, contentType: "image/svg+xml" }), /valid JPEG/);
+    await assert.rejects(storage.put({ bytes: Buffer.alloc(9), contentType: "image/png" }), /upload limit/);
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+test("rejects unsafe image storage configuration and identifiers", async () => {
+  assert.throws(() => createLocalImageStorageAdapter({ directory: "" }), /directory/);
+  const directory = await mkdtemp(path.join(tmpdir(), "sdr-images-"));
+  try {
+    const storage = createLocalImageStorageAdapter({ directory });
+    assert.equal(await storage.get("../secret.png"), undefined);
+    assert.equal(await storage.delete("../secret.png"), false);
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
