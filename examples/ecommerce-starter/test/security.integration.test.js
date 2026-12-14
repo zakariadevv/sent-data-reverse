@@ -31,7 +31,8 @@ async function startStarter(t, options = {}) {
       ...(options.sessionMaxActive ? { SDR_SESSION_MAX_ACTIVE: String(options.sessionMaxActive) } : {}),
       ...(options.sessionTtlMs ? { SDR_SESSION_TTL_MS: String(options.sessionTtlMs) } : {}),
       ...(options.loginMaxTrackedAddresses ? { SDR_LOGIN_MAX_TRACKED_ADDRESSES: String(options.loginMaxTrackedAddresses) } : {}),
-      ...(options.loginWindowMs ? { SDR_LOGIN_WINDOW_MS: String(options.loginWindowMs) } : {})
+      ...(options.loginWindowMs ? { SDR_LOGIN_WINDOW_MS: String(options.loginWindowMs) } : {}),
+      ...(options.imageMaxBytes ? { SDR_IMAGE_MAX_BYTES: String(options.imageMaxBytes) } : {})
     },
     stdio: ["ignore", "pipe", "pipe"]
   });
@@ -344,3 +345,69 @@ test("expired demo sessions are purged before checking session capacity", async 
 });
 
 
+
+
+test("image uploads require an admin session and CSRF token, and media is served safely", async t => {
+  const { base, password } = await startStarter(t, { imageMaxBytes: 16 });
+  const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0]);
+
+  const anonymous = await fetch(`${base}/sdr/images`, {
+    method: "POST",
+    headers: { "content-type": "image/png" },
+    body: png
+  });
+  assert.equal(anonymous.status, 401);
+
+  const login = await fetch(`${base}/admin/login`, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ password }),
+    redirect: "manual"
+  });
+  assert.equal(login.status, 303);
+  const cookie = login.headers.get("set-cookie")?.split(";")[0];
+  assert.ok(cookie);
+
+  const missingCsrf = await fetch(`${base}/sdr/images`, {
+    method: "POST",
+    headers: { cookie, "content-type": "image/png" },
+    body: png
+  });
+  assert.equal(missingCsrf.status, 403);
+
+  const csrfResponse = await fetch(`${base}/admin/csrf`, { headers: { cookie } });
+  assert.equal(csrfResponse.status, 200);
+  const { csrfToken } = await csrfResponse.json();
+
+  const unsupported = await fetch(`${base}/sdr/images`, {
+    method: "POST",
+    headers: { cookie, "x-csrf-token": csrfToken, "content-type": "image/svg+xml" },
+    body: "<svg/>"
+  });
+  assert.equal(unsupported.status, 415);
+
+  const oversized = await fetch(`${base}/sdr/images`, {
+    method: "POST",
+    headers: { cookie, "x-csrf-token": csrfToken, "content-type": "image/png" },
+    body: Buffer.alloc(17)
+  });
+  assert.equal(oversized.status, 413);
+
+  const uploaded = await fetch(`${base}/sdr/images`, {
+    method: "POST",
+    headers: { cookie, "x-csrf-token": csrfToken, "content-type": "image/png" },
+    body: png
+  });
+  assert.equal(uploaded.status, 201);
+  const result = await uploaded.json();
+  assert.match(result.url, /^\\/media\\/[0-9a-f-]{36}\\.png$/);
+
+  const media = await fetch(new URL(result.url, base));
+  assert.equal(media.status, 200);
+  assert.equal(media.headers.get("content-type"), "image/png");
+  assert.equal(media.headers.get("x-content-type-options"), "nosniff");
+  assert.deepEqual(Buffer.from(await media.arrayBuffer()), png);
+
+  const missing = await fetch(`${base}/media/../server.js`);
+  assert.notEqual(missing.status, 200);
+});
