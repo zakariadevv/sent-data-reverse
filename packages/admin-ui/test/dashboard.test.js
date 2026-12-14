@@ -220,3 +220,33 @@ test("two independent admin dashboards cannot overwrite each other's stale edits
   first.destroy();
   second.destroy();
 });
+
+
+test("renders schema labels, descriptions and placeholders as plain text", async () => {
+  const root = fakeRoot();
+  const fetchImpl = async (url) => {
+    const payload = url.endsWith("/schema")
+      ? { schema: { "store.name": {
+          type: "string",
+          label: "Store display name",
+          description: "<img src=x onerror=alert(1)> Choose the name customers see.",
+          placeholder: "Example: Atlas Market",
+          default: "Atlas"
+        } } }
+      : url.endsWith("/stored-values")
+        ? { values: { "store.name": { exists: false } } }
+        : { values: { "store.name": "Atlas" } };
+    return { ok: true, status: 200, json: async () => payload };
+  };
+  const dashboard = mountSdrAdminUI({ root, fetchImpl });
+  await dashboard.ready;
+
+  const labels = walk(root, (node) => node.tagName === "label");
+  const help = walk(root, (node) => node.tagName === "p" && node.className === "sdr-admin-help");
+  const input = walk(root, (node) => node.tagName === "input")[0];
+  assert.equal(labels[0].textContent, "Store display name");
+  assert.equal(help[0].textContent, "<img src=x onerror=alert(1)> Choose the name customers see.");
+  assert.equal(input.placeholder, "Example: Atlas Market");
+  assert.equal(input.value, "Atlas");
+  dashboard.destroy();
+});
