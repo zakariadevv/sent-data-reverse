@@ -396,6 +396,16 @@ test("image uploads require an admin session and CSRF token, and media is served
   });
   assert.equal(oversized.status, 413);
 
+  const usageBeforeUpload = await fetch(`${base}/admin/image-usage`, { headers: { cookie } });
+  assert.equal(usageBeforeUpload.status, 200);
+  assert.deepEqual(await usageBeforeUpload.json(), {
+    count: 0,
+    totalBytes: 0,
+    maxImages: 1000,
+    maxTotalBytes: 500 * 1024 * 1024,
+    maxBytesPerImage: 16
+  });
+
   const uploaded = await fetch(`${base}/sdr/images`, {
     method: "POST",
     headers: { cookie, "x-csrf-token": csrfToken, "content-type": "image/png" },
@@ -404,6 +414,16 @@ test("image uploads require an admin session and CSRF token, and media is served
   assert.equal(uploaded.status, 201);
   const result = await uploaded.json();
   assert.match(result.url, /^[/]media[/][0-9a-f-]{36}[.]png$/);
+
+  const usageAfterUpload = await fetch(`${base}/admin/image-usage`, { headers: { cookie } });
+  assert.equal(usageAfterUpload.status, 200);
+  assert.deepEqual(await usageAfterUpload.json(), {
+    count: 1,
+    totalBytes: png.length,
+    maxImages: 1000,
+    maxTotalBytes: 500 * 1024 * 1024,
+    maxBytesPerImage: 16
+  });
 
   const media = await fetch(new URL(result.url, base));
   assert.equal(media.status, 200);
