@@ -7,6 +7,7 @@ const values = { "site.title": "Hello", "site.enabled": true };
 const admin = {
   async getSchema() { return { "site.title": { type: "string" } }; },
   async getValues() { return structuredClone(values); },
+  async getStoredValues() { return { "site.title": { exists: true, value: values["site.title"] } }; },
   async getValue(key) { if (!Object.hasOwn(values, key)) { const e = new Error("Unknown key"); e.status = 404; throw e; } return values[key]; },
   async setValue(key, value) { if (!Object.hasOwn(values, key)) { const e = new Error("Unknown key"); e.status = 404; throw e; } values[key] = value; return value; },
   async resetValue(key) { if (!Object.hasOwn(values, key)) { const e = new Error("Unknown key"); e.status = 404; throw e; } values[key] = key === "site.title" ? "Hello" : true; return values[key]; }
@@ -73,4 +74,24 @@ test("validates input, limits body size, and maps upstream errors", async () => 
 test("validates handler configuration", () => {
   assert.throws(() => createSdrAdminHandler({ admin, authorize: true }), /authorize/);
   assert.throws(() => createSdrAdminHandler({ admin, authorize() {}, basePath: "/bad/" }), /basePath/);
+});
+
+
+test("exposes stored values and forwards conditional update expectations", async () => {
+  let receivedOptions;
+  const conditionalAdmin = {
+    ...admin,
+    async setValue(key, value, options) { receivedOptions = options; values[key] = value; return value; }
+  };
+  const handler = createSdrAdminHandler({ admin: conditionalAdmin, authorize: async () => true });
+  await withServer(handler, async (base) => {
+    const stored = await fetch(base + "/sdr/admin-api/stored-values");
+    assert.deepEqual((await stored.json()).values["site.title"], { exists: true, value: "Hello" });
+    const update = await fetch(base + "/sdr/admin-api/values/site.title", {
+      method: "PUT", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ value: "New", expectedStoredValueExists: true, expectedStoredValue: "Hello" })
+    });
+    assert.equal(update.status, 200);
+    assert.deepEqual(receivedOptions, { expectedStoredValueExists: true, expectedStoredValue: "Hello" });
+  });
 });
