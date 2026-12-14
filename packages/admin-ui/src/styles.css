@@ -77,3 +77,17 @@
   color: #4b5563;
   line-height: 1.5;
 }
+
+
+.sdr-product-image-preview {
+  display: block;
+  max-width: min(100%, 18rem);
+  max-height: 12rem;
+  object-fit: contain;
+  border: 1px solid #d1d5db;
+  border-radius: 0.5rem;
+  background: #f9fafb;
+}
+.sdr-product-image-preview[hidden] {
+  display: none;
+}
