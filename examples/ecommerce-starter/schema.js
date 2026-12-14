@@ -76,7 +76,7 @@ export const storeSchema = {
         if (item.imageUrl !== undefined) {
           if (typeof item.imageUrl !== "string" || item.imageUrl.length > 2048) return "Product image URLs must be strings of at most 2,048 characters.";
           if (item.imageUrl.startsWith("/media/")) {
-            if (!/^[/]media[/][0-9a-f-]{36}[.](?:jpg|png|gif|webp)$/i.test(item.imageUrl)) return "Product image URLs must use a valid local media path.";
+            if (!/^[/]media[/][0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}[.](?:jpg|png|gif|webp)$/i.test(item.imageUrl)) return "Product image URLs must use a valid local media path.";
           } else {
             try {
               const imageUrl = new URL(item.imageUrl);

@@ -236,7 +236,7 @@ if (!csrfResponse.ok) {
         imageItems = payload.images.filter(item =>
           item && typeof item.id === "string" &&
           typeof item.url === "string" &&
-          /^[/]media[/][0-9a-f-]{36}[.](?:jpg|png|gif|webp)$/i.test(item.url) &&
+          /^[/]media[/][0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}[.](?:jpg|png|gif|webp)$/i.test(item.url) &&
           item.url.endsWith(item.id) &&
           typeof item.contentType === "string" &&
           Array.isArray(item.productIds) && item.productIds.every(id => typeof id === "string") &&

@@ -540,6 +540,11 @@ test("previews only safe HTTPS and local media product image URLs", async () => 
   assert.equal(preview.hidden, true);
   assert.equal(preview.src, "");
 
+  imageUrl.value = "/media/------------------------------------.png";
+  imageUrl.listeners.input();
+  assert.equal(preview.hidden, true);
+  assert.equal(imageStatus.textContent, "Invalid image URL. Use HTTPS or an uploaded media path.");
+
   imageUrl.value = "/media/123e4567-e89b-12d3-a456-426614174000.png";
   imageUrl.listeners.input();
   assert.equal(preview.hidden, false);

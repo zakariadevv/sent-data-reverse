@@ -17,7 +17,7 @@ function element(document, tag, attributes = {}, text = undefined) {
 
 
 function isSafeProductImageUrl(value) {
-  if (/^[/]media[/][0-9a-f-]{36}[.](?:jpg|png|gif|webp)$/i.test(value)) return true;
+  if (/^[/]media[/][0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}[.](?:jpg|png|gif|webp)$/i.test(value)) return true;
   if (!value) return false;
   try {
     const parsed = new URL(value);
@@ -135,7 +135,7 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
         try {
           const images = (await listImages()).filter((image) =>
             typeof image?.url === "string" &&
-            /^[/]media[/][0-9a-f-]{36}[.](?:jpg|png|gif|webp)$/i.test(image.url)
+            /^[/]media[/][0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}[.](?:jpg|png|gif|webp)$/i.test(image.url)
           );
           if (!images.length) {
             pickerHost.replaceChildren();
