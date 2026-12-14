@@ -193,5 +193,5 @@ export function createSdr({ schema, adapter }) {
     }));
   }
 
-  return Object.freeze({ value, setValue, values, publicValues, deleteOverride, subscribe, getSchema });
+  return Object.freeze({ getStoredValue, value, setValue, values, publicValues, deleteOverride, subscribe, getSchema });
 }
