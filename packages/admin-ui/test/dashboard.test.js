@@ -370,7 +370,7 @@ test("edits product catalog with structured fields instead of JSON", async () =>
   };
   const dashboard = mountSdrAdminUI({ root, fetchImpl });
   await dashboard.ready;
-  const productInputs = walk(root, (node) => node.tagName === "input");
+  const productInputs = walk(root, (node) => node.tagName === "input" && node.type !== "file");
   assert.equal(productInputs.length, 5);
   productInputs[1].value = "Updated mug";
   productInputs[3].value = "15.5";
@@ -398,10 +398,10 @@ test("adds and removes products in the structured catalog editor", async () => {
   await dashboard.ready;
   let buttons = walk(root, (node) => node.tagName === "button");
   await buttons.find((button) => button.textContent === "Add product").listeners.click();
-  assert.equal(walk(root, (node) => node.tagName === "input").length, 10);
+  assert.equal(walk(root, (node) => node.tagName === "input" && node.type !== "file").length, 10);
   buttons = walk(root, (node) => node.tagName === "button");
   await buttons.find((button) => button.textContent === "Remove product").listeners.click();
-  assert.equal(walk(root, (node) => node.tagName === "input").length, 5);
+  assert.equal(walk(root, (node) => node.tagName === "input" && node.type !== "file").length, 5);
   dashboard.destroy();
 });
 
