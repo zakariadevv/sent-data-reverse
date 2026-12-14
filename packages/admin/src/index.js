@@ -38,14 +38,31 @@ export function createSdrAdmin({ baseUrl, token, fetchImpl = globalThis.fetch })
   return Object.freeze({
     async getSchema() { return (await request("/sdr/schema")).schema; },
     async getValues() { return (await request("/sdr/values")).values; },
+    async getStoredValues() { return (await request("/sdr/stored-values")).values; },
     async getValue(key) {
       if (typeof key !== "string" || !key) throw new TypeError("key must be a non-empty string.");
       return (await request(`/sdr/values/${encodeURIComponent(key)}`)).value;
     },
-    async setValue(key, value) {
+    async setValue(key, value, options = {}) {
       if (typeof key !== "string" || !key) throw new TypeError("key must be a non-empty string.");
+      if (!options || typeof options !== "object" || Array.isArray(options)) {
+        throw new TypeError("setValue options must be an object.");
+      }
+      const body = { value };
+      if (Object.hasOwn(options, "expectedStoredValueExists")) {
+        if (typeof options.expectedStoredValueExists !== "boolean") {
+          throw new TypeError("expectedStoredValueExists must be a boolean.");
+        }
+        body.expectedStoredValueExists = options.expectedStoredValueExists;
+        if (options.expectedStoredValueExists) {
+          if (!Object.hasOwn(options, "expectedStoredValue")) {
+            throw new TypeError("expectedStoredValue is required when expectedStoredValueExists is true.");
+          }
+          body.expectedStoredValue = options.expectedStoredValue;
+        }
+      }
       return (await request(`/sdr/values/${encodeURIComponent(key)}`, {
-        method: "PUT", body: JSON.stringify({ value })
+        method: "PUT", body: JSON.stringify(body)
       })).value;
     },
     async resetValue(key) {
