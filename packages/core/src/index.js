@@ -145,12 +145,27 @@ export function createSdr({ schema, adapter }) {
     return result;
   }
 
-  async function deleteOverride(key) {
+  async function deleteOverride(key, options = {}) {
     const definition = definitionFor(key);
+    if (!options || typeof options !== "object" || Array.isArray(options)) {
+      throw new TypeError("deleteOverride options must be an object.");
+    }
     if (typeof adapter.delete !== "function") {
       throw new Error("The configured adapter does not support deleting overrides.");
     }
-    await adapter.delete(key);
+    if (Object.hasOwn(options, "expectedStoredValue")) {
+      if (typeof adapter.compareAndDelete !== "function") {
+        throw new Error("The configured adapter does not support atomic compareAndDelete.");
+      }
+      const deleted = await adapter.compareAndDelete(key, clone(options.expectedStoredValue));
+      if (deleted !== true) {
+        const error = new Error(`Concurrent modification detected for "${key}".`);
+        error.code = "SDR_CONFLICT";
+        throw error;
+      }
+    } else {
+      await adapter.delete(key);
+    }
     const restored = clone(definition.default);
     const event = { key, value: clone(restored), reset: true };
     notify(event);
