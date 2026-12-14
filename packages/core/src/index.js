@@ -100,15 +100,39 @@ export function createSdr({ schema, adapter }) {
     return clone(value);
   }
 
+  async function getStoredValue(key) {
+    definitionFor(key);
+    return clone(await adapter.get(key));
+  }
+
   async function value(key) {
     const definition = definitionFor(key);
     const stored = await adapter.get(key);
     return clone(stored === undefined ? definition.default : stored);
   }
 
-  async function setValue(key, nextValue) {
+  async function setValue(key, nextValue, options = {}) {
     const safeValue = validateValue(key, nextValue);
-    await adapter.set(key, clone(safeValue));
+    if (!options || typeof options !== "object" || Array.isArray(options)) {
+      throw new TypeError("setValue options must be an object.");
+    }
+    if (Object.hasOwn(options, "expectedStoredValue")) {
+      if (typeof adapter.compareAndSet !== "function") {
+        throw new Error("The configured adapter does not support atomic compareAndSet.");
+      }
+      const changed = await adapter.compareAndSet(
+        key,
+        clone(options.expectedStoredValue),
+        clone(safeValue)
+      );
+      if (changed !== true) {
+        const error = new Error(`Concurrent modification detected for "${key}".`);
+        error.code = "SDR_CONFLICT";
+        throw error;
+      }
+    } else {
+      await adapter.set(key, clone(safeValue));
+    }
     const event = { key, value: clone(safeValue) };
     notify(event);
     await publish(event);
