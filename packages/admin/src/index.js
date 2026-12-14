@@ -30,6 +30,7 @@ export function createSdrAdmin({ baseUrl, token, fetchImpl = globalThis.fetch })
     if (!response.ok) {
       const error = new Error(payload?.error || `SDR request failed: ${response.status}`);
       error.status = response.status;
+      if (payload?.code) error.code = payload.code;
       throw error;
     }
     return payload;
