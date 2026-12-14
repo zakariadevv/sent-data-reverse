@@ -24,7 +24,8 @@ function createProductListEditor(document, initialValue) {
     ["id", "Product ID", "text"],
     ["name", "Product name", "text"],
     ["description", "Description", "text"],
-    ["price", "Price", "number"]
+    ["price", "Price", "number"],
+    ["imageUrl", "Image URL (HTTPS)", "url"]
   ];
 
   function render() {
@@ -53,7 +54,7 @@ function createProductListEditor(document, initialValue) {
     });
     const add = element(document, "button", { type: "button" }, "Add product");
     add.addEventListener("click", () => {
-      products.push({ id: "", name: "", description: "", price: 0 });
+      products.push({ id: "", name: "", description: "", price: 0, imageUrl: "" });
       render();
     });
     root.append(add);
@@ -64,12 +65,15 @@ function createProductListEditor(document, initialValue) {
       const priceText = row.price.value.trim();
       const price = Number(priceText);
       if (!priceText || !Number.isFinite(price)) throw new Error("Enter a valid price for every product.");
-      return {
+      const product = {
         id: row.id.value.trim(),
         name: row.name.value.trim(),
         description: row.description.value,
         price
       };
+      const imageUrl = row.imageUrl.value.trim();
+      if (imageUrl) product.imageUrl = imageUrl;
+      return product;
     });
   }
 
