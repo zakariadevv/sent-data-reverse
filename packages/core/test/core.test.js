@@ -76,3 +76,32 @@ test("rejects non-boolean public visibility declarations", () => {
     adapter: memoryAdapter()
   }), /public.*boolean/);
 });
+
+test("supports atomic conditional writes and rejects stale stored values", async () => {
+  const adapter = memoryAdapter();
+  adapter.compareAndSet = async (key, expected, next) => {
+    const current = await adapter.get(key);
+    if (!Object.is(current, expected)) return false;
+    await adapter.set(key, next);
+    return true;
+  };
+  const sdr = createSdr({ schema, adapter });
+
+  assert.equal(await sdr.getStoredValue("site.title"), undefined);
+  await sdr.setValue("site.title", "First", { expectedStoredValue: undefined });
+  assert.equal(await sdr.getStoredValue("site.title"), "First");
+
+  await assert.rejects(
+    sdr.setValue("site.title", "Stale write", { expectedStoredValue: undefined }),
+    (error) => error.code === "SDR_CONFLICT"
+  );
+  assert.equal(await sdr.value("site.title"), "First");
+});
+
+test("requires an atomic adapter for conditional writes", async () => {
+  const sdr = createSdr({ schema, adapter: memoryAdapter() });
+  await assert.rejects(
+    sdr.setValue("site.title", "Conditional", { expectedStoredValue: undefined }),
+    /does not support atomic compareAndSet/
+  );
+});
