@@ -48,3 +48,23 @@
 [role="status"][data-state="error"] {
   color: #b91c1c;
 }
+
+
+.sdr-admin-group {
+  display: grid;
+  gap: 0.75rem;
+}
+.sdr-admin-group-title {
+  margin: 0;
+  font-size: 1.1rem;
+}
+.sdr-admin-key,
+.sdr-admin-type {
+  color: #6b7280;
+  font-size: 0.8rem;
+}
+.sdr-admin-help {
+  margin: 0;
+  color: #4b5563;
+  line-height: 1.5;
+}
