@@ -117,3 +117,43 @@ test("publishes complete images atomically and cleans temporary files", async ()
     assert.deepEqual(await storage.usage(), { count: 1, totalBytes: png.length });
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
+
+
+test("accepts every documented image format and preserves its verified MIME type", async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), "sdr-image-formats-"));
+  const fixtures = [
+    { contentType: "image/jpeg", bytes: Buffer.from([0xff, 0xd8, 0xff]), extension: ".jpg" },
+    { contentType: "image/png", bytes: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), extension: ".png" },
+    { contentType: "image/gif", bytes: Buffer.from("GIF89a"), extension: ".gif" },
+    { contentType: "image/webp", bytes: Buffer.from("RIFF0000WEBP"), extension: ".webp" }
+  ];
+  try {
+    const storage = createLocalImageStorageAdapter({ directory });
+    for (const fixture of fixtures) {
+      const saved = await storage.put(fixture);
+      assert.ok(saved.id.endsWith(fixture.extension));
+      assert.equal(saved.contentType, fixture.contentType);
+      assert.deepEqual(await storage.get(saved.id), { bytes: fixture.bytes, contentType: fixture.contentType });
+    }
+    assert.deepEqual(await storage.usage(), {
+      count: fixtures.length,
+      totalBytes: fixtures.reduce((total, fixture) => total + fixture.bytes.length, 0)
+    });
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("rejects image bytes when their declared MIME type does not match the signature", async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), "sdr-image-mime-mismatch-"));
+  try {
+    const storage = createLocalImageStorageAdapter({ directory });
+    await assert.rejects(
+      storage.put({ bytes: Buffer.from("GIF89a"), contentType: "image/png" }),
+      /valid JPEG, PNG, GIF, and WebP/
+    );
+    assert.deepEqual(await storage.usage(), { count: 0, totalBytes: 0 });
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
