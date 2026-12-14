@@ -98,11 +98,17 @@ if (!csrfResponse.ok) {
   if (usageRoot) {
     const heading = usageRoot.querySelector("h2") || document.createElement("h2");
     const details = document.createElement("p");
+    const usageProgress = document.createElement("progress");
+    const usageRemaining = document.createElement("p");
     const refresh = document.createElement("button");
     const filter = document.createElement("input");
     const usageFilter = document.createElement("select");
     const gallery = document.createElement("div");
     const galleryStatus = document.createElement("p");
+    usageProgress.max = 1;
+    usageProgress.value = 0;
+    usageProgress.setAttribute("aria-label", "Image storage quota used");
+    usageRemaining.setAttribute("role", "status");
     refresh.type = "button";
     refresh.textContent = "Refresh images & usage";
     filter.type = "search";
@@ -124,7 +130,7 @@ if (!csrfResponse.ok) {
     });
     filter.addEventListener("input", renderImageLibrary);
     usageFilter.addEventListener("change", renderImageLibrary);
-    usageRoot.replaceChildren(heading, details, refresh, filter, usageFilter, galleryStatus, gallery);
+    usageRoot.replaceChildren(heading, details, usageProgress, usageRemaining, refresh, filter, usageFilter, galleryStatus, gallery);
     gallery.setAttribute("aria-label", "Uploaded image library");
     gallery.style.display = "grid";
     gallery.style.gridTemplateColumns = "repeat(auto-fill, minmax(150px, 1fr))";
@@ -141,14 +147,29 @@ if (!csrfResponse.ok) {
       }
       return `${value.toFixed(1)} ${unit}`;
     }
+    let usageRequest = 0;
     async function loadImageUsage() {
+      const requestId = ++usageRequest;
       details.textContent = "Loading image storage usage…";
       try {
         const response = await fetch("/admin/image-usage", { credentials: "same-origin", cache: "no-store" });
         const payload = await response.json();
         if (!response.ok) throw new Error(payload?.error || `Could not load usage (HTTP ${response.status}).`);
+        if (requestId !== usageRequest) return;
+        const numericFields = ["count", "maxImages", "totalBytes", "maxTotalBytes", "usedImages", "unusedImages", "productAssignments", "externalImageAssignments", "invalidImageAssignments", "productsWithoutImages", "maxBytesPerImage"];
+        if (numericFields.some(key => !Number.isSafeInteger(payload[key]) || payload[key] < 0) || payload.maxImages < 1 || payload.maxTotalBytes < 1 || payload.maxBytesPerImage < 1) {
+          throw new Error("Image storage usage response is invalid.");
+        }
+        const usedRatio = Math.min(1, payload.totalBytes / payload.maxTotalBytes);
+        usageProgress.max = 1;
+        usageProgress.value = usedRatio;
+        usageProgress.setAttribute("aria-valuetext", `${Math.round(usedRatio * 100)}% of image storage used`);
+        usageRemaining.textContent = `${formatBytes(Math.max(0, payload.maxTotalBytes - payload.totalBytes))} storage remaining · ${Math.max(0, payload.maxImages - payload.count)} image slot(s) remaining`;
         details.textContent = `${payload.count} / ${payload.maxImages} images · ${formatBytes(payload.totalBytes)} / ${formatBytes(payload.maxTotalBytes)} used · ${payload.usedImages} used · ${payload.unusedImages} unused · ${payload.productAssignments} local assignments · ${payload.externalImageAssignments} external assignments · ${payload.invalidImageAssignments} invalid assignments · ${payload.productsWithoutImages} products without images · ${formatBytes(payload.maxBytesPerImage)} maximum per image`;
       } catch (error) {
+        if (requestId !== usageRequest) return;
+        usageProgress.value = 0;
+        usageRemaining.textContent = "";
         details.textContent = error.message || "Could not load image storage usage.";
       }
     }
