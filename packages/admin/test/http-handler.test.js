@@ -95,3 +95,18 @@ test("exposes stored values and forwards conditional update expectations", async
     assert.deepEqual(receivedOptions, { expectedStoredValueExists: true, expectedStoredValue: "Hello" });
   });
 });
+
+
+test("forwards conditional reset expectations through the bridge", async () => {
+  let received;
+  const conditionalAdmin = { ...admin, async resetValue(key, options) { received = options; return "Hello"; } };
+  const handler = createSdrAdminHandler({ admin: conditionalAdmin, authorize: async () => true });
+  await withServer(handler, async (base) => {
+    const response = await fetch(base + "/sdr/admin-api/values/site.title", {
+      method: "DELETE", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ expectedStoredValueExists: true, expectedStoredValue: "Old" })
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(received, { expectedStoredValueExists: true, expectedStoredValue: "Old" });
+  });
+});
