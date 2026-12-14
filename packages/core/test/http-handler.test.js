@@ -38,6 +38,13 @@ class MapAdapter {
     return true;
   }
   async delete(key) { this.store.delete(key); }
+  async compareAndDelete(key, expected) {
+    const exists = this.store.has(key);
+    if (expected === undefined ? exists : !exists ||
+        JSON.stringify(this.store.get(key)) !== JSON.stringify(expected)) return false;
+    this.store.delete(key);
+    return true;
+  }
 }
 
 async function request(base, route, { method = "GET", token = TOKEN, body } = {}) {
@@ -81,6 +88,22 @@ test("updates a registered value and resets it to default", async () => {
     const reset = await request(base, "/sdr/values/site.title", { method: "DELETE" });
     assert.equal(reset.status, 200);
     assert.equal((await reset.json()).value, "Hello");
+  });
+});
+
+test("conditional reset rejects stale stored values and restores defaults", async () => {
+  await withServer(async (base) => {
+    await request(base, "/sdr/values/site.title", { method: "PUT", body: { value: "Current" } });
+    const stale = await request(base, "/sdr/values/site.title", {
+      method: "DELETE", body: { expectedStoredValueExists: true, expectedStoredValue: "Older" }
+    });
+    assert.equal(stale.status, 409);
+    assert.equal((await stale.json()).code, "SDR_CONFLICT");
+    const current = await request(base, "/sdr/values/site.title", {
+      method: "DELETE", body: { expectedStoredValueExists: true, expectedStoredValue: "Current" }
+    });
+    assert.equal(current.status, 200);
+    assert.equal((await current.json()).value, "Hello");
   });
 });
 
