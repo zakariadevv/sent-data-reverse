@@ -21,6 +21,9 @@ const dataDirectory = process.env.SDR_DATA_DIR || join(here, "var", "sdr-data");
 const isProduction = process.env.NODE_ENV === "production";
 const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
 const sessions = new Map();
+const loginAttempts = new Map();
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const LOGIN_MAX_ATTEMPTS = 5;
 
 if (!adminToken || adminToken.length < 32) {
   throw new Error("Set SDR_ADMIN_TOKEN to a random secret of at least 32 characters.");
@@ -57,6 +60,19 @@ function attachSession(request) {
   }
   session.expiresAt = Date.now() + SESSION_TTL_MS;
   request.session = { user: { canManageStore: true }, csrfToken: session.csrfToken, id };
+}
+function loginRateLimitKey(request) {
+  return request.socket.remoteAddress || "unknown";
+}
+function getLoginAttemptState(request) {
+  const key = loginRateLimitKey(request);
+  const now = Date.now();
+  let state = loginAttempts.get(key);
+  if (!state || state.resetAt <= now) {
+    state = { count: 0, resetAt: now + LOGIN_WINDOW_MS };
+    loginAttempts.set(key, state);
+  }
+  return { key, state };
 }
 function setSessionCookie(response, value, maxAge) {
   response.setHeader("set-cookie",
@@ -121,11 +137,20 @@ const server = createServer(async (request, response) => {
       return response.end(loginPage());
     }
     if (pathname === "/admin/login" && request.method === "POST") {
+      const { key, state } = getLoginAttemptState(request);
+      if (state.count >= LOGIN_MAX_ATTEMPTS) {
+        const retryAfter = Math.max(1, Math.ceil((state.resetAt - Date.now()) / 1000));
+        response.setHeader("retry-after", String(retryAfter));
+        response.writeHead(429, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
+        return response.end(loginPage("Too many login attempts. Try again later."));
+      }
       const form = await readForm(request);
       if (!safeEqual(form.get("password") || "", adminPassword)) {
+        state.count += 1;
         response.writeHead(401, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
         return response.end(loginPage("Incorrect password."));
       }
+      loginAttempts.delete(key);
       const id = randomBytes(32).toString("base64url");
       const csrfToken = randomBytes(32).toString("base64url");
       sessions.set(id, { csrfToken, expiresAt: Date.now() + SESSION_TTL_MS });
