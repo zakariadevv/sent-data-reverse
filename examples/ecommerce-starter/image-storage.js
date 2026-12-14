@@ -157,7 +157,7 @@ export function createLocalImageStorageAdapter({
             await handle.close();
           }
         } catch (error) {
-          if (error.code !== "ENOENT") throw error;
+          if (error.code !== "ENOENT" && error.code !== "ELOOP") throw error;
         }
       }
       images.sort((a, b) => b.modifiedAt.localeCompare(a.modifiedAt) || a.id.localeCompare(b.id));

@@ -125,6 +125,7 @@ test("does not expose or count symlinks placed in the image directory", async ()
     await symlink(outside, path.join(directory, linkId));
     const storage = createLocalImageStorageAdapter({ directory });
     assert.equal(await storage.get(linkId), undefined);
+    assert.deepEqual(await storage.list(), []);
     assert.deepEqual(await storage.usage(), { count: 0, totalBytes: 0 });
     assert.equal(await storage.delete(linkId), true);
     assert.deepEqual(await storage.get(linkId), undefined);
