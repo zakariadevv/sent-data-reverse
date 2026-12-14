@@ -20,6 +20,7 @@ const sessionSecret = process.env.SDR_SESSION_SECRET;
 const dataDirectory = process.env.SDR_DATA_DIR || join(here, "var", "sdr-data");
 const isProduction = process.env.NODE_ENV === "production";
 const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
+const SESSION_MAX_ACTIVE = 10_000;
 const sessions = new Map();
 const loginAttempts = new Map();
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
@@ -87,6 +88,15 @@ function getLoginAttemptState(request) {
     loginAttempts.set(key, state);
   }
   return { key, state, resetAt: state.resetAt };
+}
+function makeSessionCapacity() {
+  const now = Date.now();
+  for (const [id, session] of sessions) {
+    if (session.expiresAt <= now) sessions.delete(id);
+  }
+  if (sessions.size < SESSION_MAX_ACTIVE) return { available: true };
+  const nextAvailableAt = Math.min(...[...sessions.values()].map(session => session.expiresAt));
+  return { available: false, retryAfter: Math.max(1, Math.ceil((nextAvailableAt - now) / 1000)) };
 }
 function setSessionCookie(response, value, maxAge) {
   response.setHeader("set-cookie",
@@ -165,6 +175,12 @@ const server = createServer(async (request, response) => {
         return response.end(loginPage("Incorrect password."));
       }
       loginAttempts.delete(key);
+      const capacity = makeSessionCapacity();
+      if (!capacity.available) {
+        response.setHeader("retry-after", String(capacity.retryAfter));
+        response.writeHead(503, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
+        return response.end(loginPage("The demo session capacity is full. Try again later."));
+      }
       const id = randomBytes(32).toString("base64url");
       const csrfToken = randomBytes(32).toString("base64url");
       sessions.set(id, { csrfToken, expiresAt: Date.now() + SESSION_TTL_MS });
