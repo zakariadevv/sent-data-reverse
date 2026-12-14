@@ -8,7 +8,7 @@ function element(document, tag, attributes = {}, text = undefined) {
   const node = document.createElement(tag);
   for (const [name, value] of Object.entries(attributes)) {
     if (name === "className") node.className = value;
-    else if (name === "type" || name === "name" || name === "value" || name === "rows" || name === "step") node[name] = value;
+    else if (name === "type" || name === "name" || name === "value" || name === "rows" || name === "step" || name === "placeholder") node[name] = value;
     else node.setAttribute(name, value);
   }
   if (text !== undefined) node.textContent = text;
@@ -63,6 +63,9 @@ function parseField(definition, control) {
  * Mounts a schema-driven dashboard into a DOM element.
  * The API base must point to the host application's authenticated bridge.
  * headers() can provide an application CSRF header when required by its framework.
+ *
+ * Optional presentation metadata: label, description and placeholder.
+ * These properties affect only the dashboard; validation remains server-side.
  */
 export function mountSdrAdminUI({
   root,
@@ -109,8 +112,9 @@ export function mountSdrAdminUI({
     controls.clear();
     for (const [key, definition] of Object.entries(schema)) {
       const section = element(document, "section", { className: "sdr-admin-field" });
-      const label = element(document, "label", { className: "sdr-admin-label" }, key);
-      const typeHint = element(document, "small", {}, definition.type);
+      const label = element(document, "label", { className: "sdr-admin-label" }, definition.label || key);
+      const fieldKey = element(document, "small", { className: "sdr-admin-key" }, key);
+      const typeHint = element(document, "small", { className: "sdr-admin-type" }, definition.type);
       const current = values[key];
       let control;
 
@@ -126,7 +130,8 @@ export function mountSdrAdminUI({
       } else {
         control = element(document, "input", {
           type: definition.type === "number" ? "number" : "text",
-          name: key
+          name: key,
+          ...(typeof definition.placeholder === "string" ? { placeholder: definition.placeholder } : {})
         });
         if (definition.type === "number") control.step = "any";
         control.value = current == null ? "" : String(current);
@@ -199,7 +204,11 @@ export function mountSdrAdminUI({
       });
 
       actions.append(save, reset);
-      section.append(label, typeHint, actions);
+      section.append(label, fieldKey, typeHint);
+      if (typeof definition.description === "string" && definition.description.length > 0) {
+        section.append(element(document, "p", { className: "sdr-admin-help" }, definition.description));
+      }
+      section.append(actions);
       list.append(section);
       controls.set(key, control);
     }
