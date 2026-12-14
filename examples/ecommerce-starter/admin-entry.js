@@ -193,13 +193,15 @@ if (!csrfResponse.ok) {
         refresh.disabled = false;
       }
     }
-    window.addEventListener("sdr:image-storage-updated", () => {
+    const handleImageStorageUpdated = () => {
       loadImageUsage();
       loadImageLibrary();
-    });
-    window.addEventListener("pagehide", () => {
-      window.removeEventListener("sdr:image-storage-updated", loadImageUsage);
-    }, { once: true });
+    };
+    const cleanupImageStorageListener = () => {
+      window.removeEventListener("sdr:image-storage-updated", handleImageStorageUpdated);
+    };
+    window.addEventListener("sdr:image-storage-updated", handleImageStorageUpdated);
+    window.addEventListener("pagehide", cleanupImageStorageListener, { once: true });
     loadImageUsage();
     loadImageLibrary();
   }
