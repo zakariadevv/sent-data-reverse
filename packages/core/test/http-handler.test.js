@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { createFileAdapter } from "../src/file-adapter.js";
 import { createSdr } from "../src/index.js";
 import { createSdrHandler } from "../src/http-handler.js";
 
@@ -210,5 +214,74 @@ test("conditional HTTP updates reject stale values with HTTP 409", async () => {
     assert.equal(stale.status, 409);
     assert.equal((await stale.json()).code, "SDR_CONFLICT");
     assert.equal((await (await request(base, "/sdr/values/site.title")).json()).value, "First");
+  });
+});
+
+
+async function withFileServer(run) {
+  const directory = await mkdtemp(path.join(tmpdir(), "sdr-http-file-"));
+  const sdr = createSdr({
+    schema: {
+      "site.title": { type: "string", default: "Hello", maxLength: 20, public: true }
+    },
+    adapter: createFileAdapter({ directory })
+  });
+  const server = createServer(createSdrHandler({ sdr, token: TOKEN }));
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  try {
+    await run(`http://127.0.0.1:${address.port}`);
+  } finally {
+    await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
+test("file storage supports conditional HTTP save and reset through the real adapter", async () => {
+  await withFileServer(async (base) => {
+    const initial = await request(base, "/sdr/stored-values");
+    assert.deepEqual((await initial.json()).values["site.title"], { exists: false });
+
+    const save = await request(base, "/sdr/values/site.title", {
+      method: "PUT",
+      body: { value: "Saved", expectedStoredValueExists: false }
+    });
+    assert.equal(save.status, 200);
+    assert.equal((await save.json()).value, "Saved");
+
+    const staleSave = await request(base, "/sdr/values/site.title", {
+      method: "PUT",
+      body: { value: "Stale", expectedStoredValueExists: false }
+    });
+    assert.equal(staleSave.status, 409);
+
+    const reset = await request(base, "/sdr/values/site.title", {
+      method: "DELETE",
+      body: { expectedStoredValueExists: true, expectedStoredValue: "Saved" }
+    });
+    assert.equal(reset.status, 200);
+    assert.equal((await reset.json()).value, "Hello");
+
+    const stored = await request(base, "/sdr/stored-values");
+    assert.deepEqual((await stored.json()).values["site.title"], { exists: false });
+  });
+});
+
+test("file storage returns HTTP conflict when concurrent conditional saves race", async () => {
+  await withFileServer(async (base) => {
+    await request(base, "/sdr/values/site.title", { method: "PUT", body: { value: "Original" } });
+    const writes = await Promise.all([
+      request(base, "/sdr/values/site.title", {
+        method: "PUT",
+        body: { value: "Editor A", expectedStoredValueExists: true, expectedStoredValue: "Original" }
+      }),
+      request(base, "/sdr/values/site.title", {
+        method: "PUT",
+        body: { value: "Editor B", expectedStoredValueExists: true, expectedStoredValue: "Original" }
+      })
+    ]);
+    assert.deepEqual(writes.map((response) => response.status).sort(), [200, 409]);
+    const final = await request(base, "/sdr/values/site.title");
+    assert.ok(["Editor A", "Editor B"].includes((await final.json()).value));
   });
 });
