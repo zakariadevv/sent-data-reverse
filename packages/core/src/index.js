@@ -150,7 +150,7 @@ export function createSdr({ schema, adapter }) {
     if (!options || typeof options !== "object" || Array.isArray(options)) {
       throw new TypeError("deleteOverride options must be an object.");
     }
-    if (typeof adapter.delete !== "function") {
+    if (!Object.hasOwn(options, "expectedStoredValue") && typeof adapter.delete !== "function") {
       throw new Error("The configured adapter does not support deleting overrides.");
     }
     if (Object.hasOwn(options, "expectedStoredValue")) {
