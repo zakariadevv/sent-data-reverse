@@ -20,6 +20,11 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
   let products = Array.isArray(initialValue) ? initialValue.map((item) => ({ ...item })) : [];
   const root = element(document, "div", { className: "sdr-product-list" });
   const rows = [];
+  const imageSummary = element(document, "p", {
+    className: "sdr-product-image-summary",
+    role: "status",
+    "aria-live": "polite"
+  });
   const fields = [
     ["id", "Product ID", "text"],
     ["name", "Product name", "text"],
@@ -28,9 +33,20 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
     ["imageUrl", "Image URL or uploaded image path", "text"]
   ];
 
+  function updateImageSummary() {
+    const total = rows.length;
+    const missing = rows.filter((row) => !row.imageUrl.value.trim()).length;
+    imageSummary.textContent = total === 0
+      ? "No products in the catalog."
+      : missing === 0
+        ? `All ${total} products have images.`
+        : `${missing} of ${total} products are missing images.`;
+  }
+
   function render() {
     root.replaceChildren();
     rows.length = 0;
+    root.append(imageSummary);
     products.forEach((product, index) => {
       const card = element(document, "section", { className: "sdr-product-item" });
       card.append(element(document, "h3", {}, product.name || `Product ${index + 1}`));
@@ -77,7 +93,10 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
           imagePreview.src = "";
         }
       }
-      controls.imageUrl.addEventListener("input", updateImagePreview);
+      controls.imageUrl.addEventListener("input", () => {
+        updateImagePreview();
+        updateImageSummary();
+      });
       controls.name.addEventListener("input", updateImagePreview);
       updateImagePreview();
 
@@ -170,6 +189,7 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
       root.append(card);
       rows.push(controls);
     });
+    updateImageSummary();
     const add = element(document, "button", { type: "button" }, "Add product");
     add.addEventListener("click", () => {
       products.push({ id: "", name: "", description: "", price: 0, imageUrl: "" });
