@@ -172,14 +172,27 @@ export function mountSdrAdminUI({
       reset.addEventListener("click", async () => {
         reset.disabled = true;
         try {
-          const result = await api("/values/" + encodeURIComponent(key), { method: "DELETE" });
+          const stored = storedValues[key] || { exists: false };
+          const result = await api("/values/" + encodeURIComponent(key), {
+            method: "DELETE",
+            body: JSON.stringify({
+              expectedStoredValueExists: stored.exists === true,
+              ...(stored.exists === true ? { expectedStoredValue: stored.value } : {})
+            })
+          });
           values[key] = result.value;
+          storedValues[key] = { exists: false };
           if (definition.type === "object" || definition.type === "array") control.value = JSON.stringify(result.value, null, 2);
           else if (definition.type === "boolean") control.checked = result.value;
           else control.value = String(result.value);
           setStatus("Restored the default for " + key + ".");
         } catch (error) {
-          setStatus(error.message || "Could not reset this value.", true);
+          if (error.status === 409 || error.code === "SDR_CONFLICT") {
+            await refresh();
+            setStatus("This value changed elsewhere. The latest value has been reloaded; review it before resetting again.", true);
+          } else {
+            setStatus(error.message || "Could not reset this value.", true);
+          }
         } finally {
           reset.disabled = false;
         }
