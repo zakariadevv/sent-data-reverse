@@ -12,6 +12,7 @@ export function createLoginRateLimiter({
   if (typeof now !== "function") throw new TypeError("now must be a function.");
 
   const attempts = new Map();
+  const stateKeys = new WeakMap();
 
   function getState(key) {
     if (typeof key !== "string" || key.length === 0) {
@@ -38,12 +39,15 @@ export function createLoginRateLimiter({
     if (!state) {
       state = { count: 0, resetAt: currentTime + windowMs };
       attempts.set(key, state);
+      stateKeys.set(state, key);
     }
     return { key, state, resetAt: state.resetAt };
   }
 
   function recordFailure(state) {
-    if (!state || !Number.isSafeInteger(state.count) || state.count >= maxAttempts) {
+    const key = state && typeof state === "object" ? stateKeys.get(state) : undefined;
+    if (!key || attempts.get(key) !== state || state.resetAt <= now() ||
+        !Number.isSafeInteger(state.count) || state.count >= maxAttempts) {
       throw new TypeError("A valid active attempt state is required.");
     }
     state.count += 1;
