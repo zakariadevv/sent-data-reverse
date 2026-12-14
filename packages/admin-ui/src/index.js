@@ -16,7 +16,7 @@ function element(document, tag, attributes = {}, text = undefined) {
 }
 
 
-function createProductListEditor(document, initialValue, uploadImage) {
+function createProductListEditor(document, initialValue, uploadImage, listImages) {
   let products = Array.isArray(initialValue) ? initialValue.map((item) => ({ ...item })) : [];
   const root = element(document, "div", { className: "sdr-product-list" });
   const rows = [];
@@ -89,7 +89,45 @@ function createProductListEditor(document, initialValue, uploadImage) {
         updateImagePreview();
       });
       const upload = element(document, "button", { type: "button" }, "Upload image");
+      const browse = element(document, "button", { type: "button" }, "Choose existing image");
       const uploadStatus = element(document, "small", {}, "");
+      browse.addEventListener("click", async () => {
+        browse.disabled = true;
+        uploadStatus.textContent = "Loading image library…";
+        try {
+          const images = await listImages();
+          if (!images.length) {
+            uploadStatus.textContent = "No uploaded images are available yet.";
+            return;
+          }
+          const picker = element(document, "select", { "aria-label": "Choose an uploaded image" });
+          picker.append(element(document, "option", { value: "" }, "Select an image"));
+          for (const image of images) {
+            if (typeof image?.url !== "string" || !/^[/]media[/][0-9a-f-]{36}[.](?:jpg|png|gif|webp)$/i.test(image.url)) continue;
+            picker.append(element(document, "option", { value: image.url }, `${image.id} · ${image.contentType}`));
+          }
+          if (picker.children.length < 2) {
+            uploadStatus.textContent = "The image library returned no valid media URLs.";
+            return;
+          }
+          const useSelected = element(document, "button", { type: "button" }, "Use selected image");
+          useSelected.addEventListener("click", () => {
+            if (!picker.value) {
+              uploadStatus.textContent = "Select an image first.";
+              return;
+            }
+            controls.imageUrl.value = picker.value;
+            updateImagePreview();
+            uploadStatus.textContent = "Existing image selected. Save the product to publish the change.";
+          });
+          card.insertBefore?.(picker, upload) ?? card.append(picker);
+          card.insertBefore?.(useSelected, upload) ?? card.append(useSelected);
+        } catch (error) {
+          uploadStatus.textContent = error.message || "Could not load the image library.";
+        } finally {
+          browse.disabled = false;
+        }
+      });
       upload.addEventListener("click", async () => {
         const file = fileInput.files?.[0];
         if (!file) return;
@@ -106,7 +144,7 @@ function createProductListEditor(document, initialValue, uploadImage) {
           upload.disabled = false;
         }
       });
-      card.append(imagePreview, fileInput, upload, clearImage, uploadStatus, remove);
+      card.append(imagePreview, fileInput, upload, browse, clearImage, uploadStatus, remove);
       root.append(card);
       rows.push(controls);
     });
@@ -300,6 +338,14 @@ export function mountSdrAdminUI({
         if (!response.ok) throw new Error(payload?.error || `Image upload failed (HTTP ${response.status}).`);
         document.defaultView?.dispatchEvent(new document.defaultView.Event("sdr:image-storage-updated"));
         return payload;
+      }, async () => {
+        const response = await fetchImpl("/admin/images", { headers: headers(), cache: "no-store", credentials: "same-origin" });
+        let payload;
+        try { payload = await response.json(); }
+        catch { throw new Error("Image library returned an invalid response."); }
+        if (!response.ok) throw new Error(payload?.error || `Could not load image library (HTTP ${response.status}).`);
+        if (!Array.isArray(payload.images)) throw new Error("Image library response is missing its image list.");
+        return payload.images;
       });
         label.append(control.root);
       } else if (definition.type === "object" || definition.type === "array") {

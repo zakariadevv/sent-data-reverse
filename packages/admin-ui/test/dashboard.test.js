@@ -441,6 +441,37 @@ test("uploads a product image through the authenticated image endpoint", async (
 });
 
 
+test("selects an existing uploaded image from the authenticated media library", async () => {
+  const root = fakeRoot();
+  const calls = [];
+  const initial = [{ id: "bag", name: "Bag", description: "Canvas", price: 10 }];
+  const fetchImpl = async (url, options = {}) => {
+    calls.push({ url, options });
+    if (url.endsWith("/schema")) return { ok: true, status: 200, json: async () => ({ schema: { "products.catalog": { type: "array", editor: "products", default: initial } } }) };
+    if (url.endsWith("/stored-values")) return { ok: true, status: 200, json: async () => ({ values: { "products.catalog": { exists: false } } }) };
+    if (url.endsWith("/values") && !options.method) return { ok: true, status: 200, json: async () => ({ values: { "products.catalog": initial } }) };
+    if (url === "/admin/images") return { ok: true, status: 200, json: async () => ({ images: [
+      { id: "123e4567-e89b-12d3-a456-426614174000.png", url: "/media/123e4567-e89b-12d3-a456-426614174000.png", contentType: "image/png" },
+      { id: "unsafe", url: "javascript:alert(1)", contentType: "text/html" }
+    ] }) };
+    return { ok: true, status: 200, json: async () => ({ value: initial }) };
+  };
+  const dashboard = mountSdrAdminUI({ root, fetchImpl });
+  await dashboard.ready;
+  const buttons = walk(root, node => node.tagName === "button");
+  await buttons.find(button => button.textContent === "Choose existing image").listeners.click();
+  const picker = walk(root, node => node.tagName === "select").find(node => node.attributes["aria-label"] === "Choose an uploaded image");
+  assert.ok(picker);
+  assert.equal(picker.children.length, 2);
+  picker.value = "/media/123e4567-e89b-12d3-a456-426614174000.png";
+  const use = walk(root, node => node.tagName === "button").find(button => button.textContent === "Use selected image");
+  use.listeners.click();
+  const imageUrl = walk(root, node => node.tagName === "input" && node.name?.endsWith("-imageUrl"))[0];
+  assert.equal(imageUrl.value, picker.value);
+  assert.ok(calls.some(call => call.url === "/admin/images" && call.options.credentials === "same-origin"));
+  dashboard.destroy();
+});
+
 test("previews only safe HTTPS and local media product image URLs", async () => {
   const root = fakeRoot();
   const initial = [{
