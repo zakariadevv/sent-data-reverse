@@ -57,8 +57,12 @@ export async function restoreStoreBackup({ sdr, schema, backup }) {
   try {
     for (const key of keys) await validator.setValue(key, backup.values[key]);
   } catch (error) {
-    error.statusCode = 400;
-    throw error;
+    const message = error instanceof Error && error.message
+      ? error.message
+      : "Backup values failed schema validation.";
+    const failure = invalidBackup(message);
+    failure.cause = error;
+    throw failure;
   }
 
   const previous = await sdr.values();

@@ -168,3 +168,33 @@ test("marks incomplete rollback as a server error", async () => {
     error => error.statusCode === 500 && error instanceof AggregateError
   );
 });
+
+
+test("normalizes immutable schema validator errors as safe client errors", async () => {
+  const throwingSchema = {
+    "store.name": {
+      type: "string",
+      default: "Demo",
+      validate() { throw Object.freeze(new Error("Value rejected by custom validator.")); }
+    }
+  };
+  const sdr = createSdr({
+    schema: throwingSchema,
+    adapter: {
+      async get() { return "Safe"; },
+      async set() { throw new Error("must not write"); }
+    }
+  });
+  const backup = {
+    format: "sdr-store-backup",
+    version: 1,
+    createdAt: "2026-12-14T12:00:00.000Z",
+    values: { "store.name": "Unsafe" }
+  };
+  await assert.rejects(
+    restoreStoreBackup({ sdr, schema: throwingSchema, backup }),
+    error => error.statusCode === 400 &&
+      error.message === "Value rejected by custom validator." &&
+      error.cause instanceof Error
+  );
+});
