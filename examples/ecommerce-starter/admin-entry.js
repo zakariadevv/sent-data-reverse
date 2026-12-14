@@ -50,6 +50,10 @@ if (!csrfResponse.ok) {
         refresh.disabled = false;
       }
     }
+    window.addEventListener("sdr:image-storage-updated", loadImageUsage);
+    window.addEventListener("pagehide", () => {
+      window.removeEventListener("sdr:image-storage-updated", loadImageUsage);
+    }, { once: true });
     loadImageUsage();
   }
 }

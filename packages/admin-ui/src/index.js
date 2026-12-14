@@ -298,6 +298,7 @@ export function mountSdrAdminUI({
         try { payload = await response.json(); }
         catch { throw new Error("Image upload returned an invalid response."); }
         if (!response.ok) throw new Error(payload?.error || `Image upload failed (HTTP ${response.status}).`);
+        document.defaultView?.dispatchEvent(new document.defaultView.Event("sdr:image-storage-updated"));
         return payload;
       });
         label.append(control.root);

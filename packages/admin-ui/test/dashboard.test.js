@@ -22,7 +22,15 @@ class FakeElement {
   getAttribute(name) { return this.attributes[name]; }
 }
 function fakeRoot() {
-  const document = { createElement: (tag) => new FakeElement(tag, document) };
+  const dispatchedEvents = [];
+  const document = {
+    defaultView: {
+      Event: class { constructor(type) { this.type = type; } },
+      dispatchEvent(event) { dispatchedEvents.push(event.type); }
+    },
+    dispatchedEvents,
+    createElement: (tag) => new FakeElement(tag, document)
+  };
   return new FakeElement("main", document);
 }
 function walk(node, predicate, result = []) {
@@ -428,6 +436,7 @@ test("uploads a product image through the authenticated image endpoint", async (
   assert.equal(calls.at(-1).options.headers["x-csrf-token"], "csrf");
   assert.equal(calls.at(-1).options.headers["content-type"], "image/png");
   assert.equal(walk(root, (node) => node.tagName === "input" && node.type === "text").at(-1).value, "/media/image.png");
+  assert.deepEqual(root.ownerDocument.dispatchedEvents, ["sdr:image-storage-updated"]);
   dashboard.destroy();
 });
 
