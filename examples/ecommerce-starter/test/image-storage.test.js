@@ -218,3 +218,17 @@ test("omits oversized and signature-mismatched files from the media library", as
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test("rejects files that grow beyond the configured limit before they can be served or listed", async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), "sdr-image-growth-"));
+  const id = "12345678-1234-4234-8234-123456789abc.png";
+  try {
+    // The adapter must enforce the byte cap on the read itself, not trust stat().
+    await writeFile(path.join(directory, id), Buffer.concat([png, Buffer.alloc(32)]));
+    const storage = createLocalImageStorageAdapter({ directory, maxBytes: 16 });
+    assert.equal(await storage.get(id), undefined);
+    assert.deepEqual(await storage.list(), []);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});

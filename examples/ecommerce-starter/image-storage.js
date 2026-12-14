@@ -11,6 +11,20 @@ const FORMATS = {
 };
 const SAFE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(?:jpg|png|gif|webp)$/i;
 
+async function readBoundedFile(handle, maxBytes) {
+  // Read at most maxBytes + 1 even if another process grows the file after
+  // stat(), so a concurrent mutation cannot trigger an unbounded readFile().
+  const buffer = Buffer.allocUnsafe(maxBytes + 1);
+  let bytesRead = 0;
+  while (bytesRead < buffer.length) {
+    const result = await handle.read(buffer, bytesRead, buffer.length - bytesRead, bytesRead);
+    if (result.bytesRead === 0) break;
+    bytesRead += result.bytesRead;
+  }
+  if (bytesRead > maxBytes) return undefined;
+  return buffer.subarray(0, bytesRead);
+}
+
 /**
  * Local image storage adapter for the runnable starter.
  * Production deployments can provide the same put/get/delete contract using
@@ -97,10 +111,10 @@ export function createLocalImageStorageAdapter({
           const info = await handle.stat();
           // Bound reads even if a file is replaced or modified outside this adapter.
           if (!info.isFile() || info.size < 1 || info.size > maxBytes) return undefined;
-          const bytes = await handle.readFile();
+          const bytes = await readBoundedFile(handle, maxBytes);
           // Re-check the actual bytes: the on-disk file may have changed after
           // the stat call, and its extension alone is never proof of its format.
-          if (bytes.length < 1 || bytes.length > maxBytes || !FORMATS[contentType].matches(bytes)) return undefined;
+          if (!bytes || bytes.length < 1 || !FORMATS[contentType].matches(bytes)) return undefined;
           return { bytes, contentType };
         } finally {
           await handle.close();
@@ -130,8 +144,8 @@ export function createLocalImageStorageAdapter({
           try {
             const current = await handle.stat();
             if (!current.isFile() || current.size < 1 || current.size > maxBytes) continue;
-            const bytes = await handle.readFile();
-            if (bytes.length < 1 || bytes.length > maxBytes || !FORMATS[contentType].matches(bytes)) continue;
+            const bytes = await readBoundedFile(handle, maxBytes);
+            if (!bytes || bytes.length < 1 || !FORMATS[contentType].matches(bytes)) continue;
             images.push(Object.freeze({
               id: name,
               url: "/media/" + name,
