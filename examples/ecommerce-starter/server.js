@@ -357,11 +357,12 @@ const server = createServer(async (request, response) => {
         imageStorage.list(),
         sdr.value("products.catalog")
       ]);
+      const localImageUrls = new Set(images.map(image => image.url));
       const assignedUrls = new Set(catalog
-        .filter(product => typeof product.imageUrl === "string")
+        .filter(product => typeof product.imageUrl === "string" && localImageUrls.has(product.imageUrl))
         .map(product => product.imageUrl));
       const usedImages = images.filter(image => assignedUrls.has(image.url)).length;
-      const productAssignments = catalog.filter(product => typeof product.imageUrl === "string").length;
+      const productAssignments = catalog.filter(product => localImageUrls.has(product.imageUrl)).length;
       return sendJson(response, 200, {
         ...usage,
         usedImages,

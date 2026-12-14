@@ -469,6 +469,7 @@ test("image uploads require an admin session and CSRF token, and media is served
   const catalogResponse = await fetch(`${base}/sdr/public/values`);
   const catalog = (await catalogResponse.json()).values["products.catalog"];
   catalog[0].imageUrl = result.url;
+  catalog[1].imageUrl = "https://cdn.example.test/external-product.png";
   const assigned = await fetch(`${base}/sdr/admin-api/values/products.catalog`, {
     method: "PUT",
     headers: { cookie, "x-csrf-token": csrfToken, "content-type": "application/json" },
