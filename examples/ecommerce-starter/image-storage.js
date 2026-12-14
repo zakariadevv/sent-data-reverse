@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
-import { mkdir, open, readdir, rm, lstat, writeFile } from "node:fs/promises";
+import { mkdir, open, readdir, rm, lstat, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 const FORMATS = {
@@ -71,7 +71,16 @@ export function createLocalImageStorageAdapter({
           throw error;
         }
         const id = randomUUID() + format.extension;
-        await writeFile(path.join(root, id), data, { flag: "wx", mode: 0o600 });
+        const temporaryPath = path.join(root, ".upload-" + randomUUID() + ".tmp");
+        const finalPath = path.join(root, id);
+        try {
+          // Write outside the public ID namespace, then atomically publish the
+          // complete file so readers never observe a partially written image.
+          await writeFile(temporaryPath, data, { flag: "wx", mode: 0o600 });
+          await rename(temporaryPath, finalPath);
+        } finally {
+          await rm(temporaryPath, { force: true });
+        }
         return Object.freeze({ id, url: "/media/" + id, contentType, size: data.length });
       });
     },
