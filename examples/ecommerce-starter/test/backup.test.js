@@ -202,8 +202,9 @@ test("normalizes immutable schema validator errors as safe client errors", async
 
 test("serializes downloadable backups within the same byte limit used by restore", async () => {
   const sdr = makeSdr();
-  const serialized = await serializeStoreBackup({ sdr, maxBytes: 4096 });
-  assert.deepEqual(JSON.parse(serialized), await createStoreBackup({ sdr }));
+  const now = () => new Date("2026-12-14T12:00:00.000Z");
+  const serialized = await serializeStoreBackup({ sdr, now, maxBytes: 4096 });
+  assert.deepEqual(JSON.parse(serialized), await createStoreBackup({ sdr, now }));
   await assert.rejects(
     serializeStoreBackup({ sdr, maxBytes: 16 }),
     error => error.statusCode === 413 && /1 MiB download limit/.test(error.message)
