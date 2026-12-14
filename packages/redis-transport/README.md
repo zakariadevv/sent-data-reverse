@@ -31,7 +31,11 @@ const sdr = createSdr({
     transport: createRedisTransport({
       publisher,
       subscriber,
-      channel: "my-app:sdr:changes"
+      channel: "my-app:sdr:changes",
+      onReconnect: async () => {
+        // Re-read authoritative shared values and refresh your application cache/UI.
+        await reloadManagedValuesFromSdrStorage();
+      }
     })
   })
 });
@@ -42,8 +46,10 @@ await Promise.all([publisher.quit(), subscriber.quit()]);
 
 The caller must connect and close both clients. The publisher and subscriber should be separate Redis connections. The storage implementation remains responsible for durable reads and writes; Redis Pub/Sub carries change notifications only.
 
-## Delivery considerations
+## Delivery and reconnect considerations
 
-Redis Pub/Sub is transient messaging, not a durable event log. A subscriber that is disconnected can miss messages published during that gap. Use an appropriate durable messaging design or reconciliation strategy if missed notifications are unacceptable. SDR's storage remains the source of truth; reconnecting instances should reload current values from shared storage as appropriate.
+Redis Pub/Sub is transient messaging, not a durable event log. A subscriber that is disconnected can miss messages published during that gap. Node-redis automatically manages its subscription across normal reconnects, but it cannot replay messages published while disconnected.
 
-The optional `onError(error)` callback receives malformed-message parsing errors, listener errors, and asynchronous subscription/unsubscription failures. Do not log message contents if managed values may contain sensitive data.
+The optional `onReconnect()` hook runs when the subscriber emits `ready` again after its initial ready state. Use it to reload current values from authoritative shared storage and reconcile any application cache or connected clients. It does not replay the missed events or automatically mutate SDR state. If you need guaranteed event delivery, use a durable messaging design such as Redis Streams with an appropriate consumer strategy.
+
+The optional `onError(error)` callback receives malformed-message parsing errors, listener errors, and asynchronous subscription/unsubscription or reconnect-hook failures. Do not log message contents if managed values may contain sensitive data.
