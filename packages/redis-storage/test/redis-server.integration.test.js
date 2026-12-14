@@ -67,3 +67,37 @@ test("two SDR instances share values and notifications through a real Redis serv
     }
   }
 });
+
+test("real Redis compareAndSet allows only one writer with the same expected value", {
+  skip: !redisUrl && "Set SDR_REDIS_URL to run the real Redis integration test."
+}, async () => {
+  const firstClient = createClient({ url: redisUrl });
+  const secondClient = firstClient.duplicate();
+  const clients = [firstClient, secondClient];
+  const prefix = `sdr:cas-test:${process.pid}:${Date.now()}:`;
+  const firstStorage = createRedisStorage({ client: firstClient, prefix });
+  const secondStorage = createRedisStorage({ client: secondClient, prefix });
+
+  try {
+    await Promise.all(clients.map((client) => client.connect()));
+    const results = await Promise.all([
+      firstStorage.compareAndSet("site.title", undefined, "Writer A"),
+      secondStorage.compareAndSet("site.title", undefined, "Writer B")
+    ]);
+    assert.deepEqual(results.sort(), [false, true]);
+    assert.ok(["Writer A", "Writer B"].includes(await firstStorage.get("site.title")));
+  } finally {
+    await Promise.all(clients.map(async (client) => {
+      if (client.isOpen) await client.quit();
+    }));
+    const cleanup = createClient({ url: redisUrl });
+    await cleanup.connect();
+    try {
+      for await (const key of cleanup.scanIterator({ MATCH: `${prefix}*`, COUNT: 100 })) {
+        await cleanup.del(key);
+      }
+    } finally {
+      await cleanup.quit();
+    }
+  }
+});
