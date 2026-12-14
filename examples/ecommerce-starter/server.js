@@ -32,9 +32,9 @@ const SESSION_TTL_MS = readPositiveSafeInteger("SDR_SESSION_TTL_MS", 8 * 60 * 60
 const SESSION_MAX_ACTIVE = readPositiveSafeInteger("SDR_SESSION_MAX_ACTIVE", 10_000);
 const sessions = new Map();
 const loginAttempts = new Map();
-const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const LOGIN_WINDOW_MS = readPositiveSafeInteger("SDR_LOGIN_WINDOW_MS", 15 * 60 * 1000);
 const LOGIN_MAX_ATTEMPTS = 5;
-const LOGIN_MAX_TRACKED_ADDRESSES = 10_000;
+const LOGIN_MAX_TRACKED_ADDRESSES = readPositiveSafeInteger("SDR_LOGIN_MAX_TRACKED_ADDRESSES", 10_000);
 
 if (!adminToken || adminToken.length < 32) {
   throw new Error("Set SDR_ADMIN_TOKEN to a random secret of at least 32 characters.");
