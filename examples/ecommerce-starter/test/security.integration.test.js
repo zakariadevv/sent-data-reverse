@@ -221,4 +221,37 @@ test("two authenticated admin sessions cannot overwrite the same stale stored va
   assert.ok(["Saved by admin A", "Saved by admin B"].includes(winner));
   const rejected = responses.find(response => response.status === 409);
   assert.equal((await rejected.json()).code, "SDR_CONFLICT");
+
+  const latestStoredResponse = await fetch(`${base}/sdr/admin-api/stored-values`, {
+    headers: { cookie: adminA.cookie }
+  });
+  assert.equal(latestStoredResponse.status, 200);
+  const latestStored = (await latestStoredResponse.json()).values["store.name"];
+  assert.deepEqual(latestStored, { exists: true, value: winner });
+
+  async function reset(session) {
+    return fetch(`${base}/sdr/admin-api/values/store.name`, {
+      method: "DELETE",
+      headers: {
+        cookie: session.cookie,
+        "x-csrf-token": session.csrfToken,
+        "content-type": "application/json"
+      },
+      body: JSON.stringify({
+        expectedStoredValueExists: latestStored.exists,
+        expectedStoredValue: latestStored.value
+      })
+    });
+  }
+
+  const resetResponses = await Promise.all([reset(adminA), reset(adminB)]);
+  assert.deepEqual(resetResponses.map(response => response.status).sort(), [200, 409]);
+  const resetRejected = resetResponses.find(response => response.status === 409);
+  assert.equal((await resetRejected.json()).code, "SDR_CONFLICT");
+
+  const afterResetResponse = await fetch(`${base}/sdr/admin-api/stored-values`, {
+    headers: { cookie: adminA.cookie }
+  });
+  assert.equal(afterResetResponse.status, 200);
+  assert.deepEqual((await afterResetResponse.json()).values["store.name"], { exists: false });
 });
