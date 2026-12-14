@@ -345,3 +345,60 @@ test("rejects select fields without valid option metadata", async () => {
   );
   dashboard.destroy();
 });
+
+
+test("edits product catalog with structured fields instead of JSON", async () => {
+  const root = fakeRoot();
+  const calls = [];
+  const initial = [{ id: "mug", name: "Mug", description: "Coffee mug", price: 12 }];
+  const fetchImpl = async (url, options = {}) => {
+    calls.push({ url, options });
+    if (url.endsWith("/schema")) return { ok: true, status: 200, json: async () => ({
+      schema: { "products.catalog": { type: "array", editor: "products", default: initial } }
+    }) };
+    if (url.endsWith("/stored-values")) return { ok: true, status: 200, json: async () => ({
+      values: { "products.catalog": { exists: false } }
+    }) };
+    if (url.endsWith("/values") && !options.method) return { ok: true, status: 200, json: async () => ({
+      values: { "products.catalog": initial }
+    }) };
+    if (options.method === "PUT") return { ok: true, status: 200, json: async () => ({
+      value: JSON.parse(options.body).value
+    }) };
+    throw new Error("Unexpected request");
+  };
+  const dashboard = mountSdrAdminUI({ root, fetchImpl });
+  await dashboard.ready;
+  const productInputs = walk(root, (node) => node.tagName === "input");
+  assert.equal(productInputs.length, 4);
+  productInputs[1].value = "Updated mug";
+  productInputs[3].value = "15.5";
+  const buttons = walk(root, (node) => node.tagName === "button");
+  await buttons.find((button) => button.textContent === "Save").listeners.click();
+  const saved = JSON.parse(calls.at(-1).options.body).value;
+  assert.deepEqual(saved, [{ id: "mug", name: "Updated mug", description: "Coffee mug", price: 15.5 }]);
+  dashboard.destroy();
+});
+
+
+test("adds and removes products in the structured catalog editor", async () => {
+  const root = fakeRoot();
+  const initial = [{ id: "one", name: "One", description: "", price: 1 }];
+  const fetchImpl = async (url) => {
+    const payload = url.endsWith("/schema")
+      ? { schema: { "products.catalog": { type: "array", editor: "products", default: initial } } }
+      : url.endsWith("/stored-values")
+        ? { values: { "products.catalog": { exists: false } } }
+        : { values: { "products.catalog": initial } };
+    return { ok: true, status: 200, json: async () => payload };
+  };
+  const dashboard = mountSdrAdminUI({ root, fetchImpl });
+  await dashboard.ready;
+  let buttons = walk(root, (node) => node.tagName === "button");
+  await buttons.find((button) => button.textContent === "Add product").listeners.click();
+  assert.equal(walk(root, (node) => node.tagName === "input").length, 8);
+  buttons = walk(root, (node) => node.tagName === "button");
+  await buttons.find((button) => button.textContent === "Remove product").listeners.click();
+  assert.equal(walk(root, (node) => node.tagName === "input").length, 4);
+  dashboard.destroy();
+});
