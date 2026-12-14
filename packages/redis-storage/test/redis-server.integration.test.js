@@ -39,8 +39,17 @@ test("two SDR instances share values and notifications through a real Redis serv
     const received = [];
     unsubscribe = second.subscribe((event) => received.push(event));
 
-    // Allow the asynchronous Redis subscription handshake to complete.
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    // Wait for Redis itself to confirm the subscription instead of relying
+    // on a timing-sensitive fixed delay.
+    const deadline = Date.now() + 3000;
+    let subscriberCount = 0;
+    while (Date.now() < deadline) {
+      const subscriptions = await publisherA.pubSubNumSub(channel);
+      subscriberCount = subscriptions[0]?.[1] ?? 0;
+      if (subscriberCount >= 1) break;
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    assert.equal(subscriberCount, 1, "second SDR instance must be subscribed before publishing");
     await first.setValue("store.title", "Changed through Redis");
 
     assert.equal(await second.value("store.title"), "Changed through Redis");
