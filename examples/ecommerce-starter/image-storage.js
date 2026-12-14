@@ -87,7 +87,7 @@ export function createLocalImageStorageAdapter({
     async get(id) {
       if (typeof id !== "string" || !SAFE_ID.test(id)) return undefined;
       try {
-        const extension = path.extname(id);
+        const extension = path.extname(id).toLowerCase();
         const contentType = Object.entries(FORMATS).find(([, value]) => value.extension === extension)?.[0];
         if (!contentType) return undefined;
         // O_NOFOLLOW closes the lstat/read race and prevents a media ID from
@@ -117,7 +117,7 @@ export function createLocalImageStorageAdapter({
         try {
           const info = await lstat(path.join(root, name));
           if (!info.isFile() || info.isSymbolicLink()) continue;
-          const contentType = Object.entries(FORMATS).find(([, value]) => value.extension === path.extname(name))?.[0];
+          const contentType = Object.entries(FORMATS).find(([, value]) => value.extension === path.extname(name).toLowerCase())?.[0];
           if (!contentType) continue;
           images.push(Object.freeze({
             id: name,

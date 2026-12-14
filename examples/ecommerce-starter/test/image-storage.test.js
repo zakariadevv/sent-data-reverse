@@ -56,6 +56,10 @@ test("rejects unsafe image storage configuration and identifiers", async () => {
     const storage = createLocalImageStorageAdapter({ directory });
     assert.equal(await storage.get("../secret.png"), undefined);
     assert.equal(await storage.delete("../secret.png"), false);
+    assert.equal(await storage.get("------------------------------------.png"), undefined);
+    assert.equal(await storage.delete("------------------------------------.png"), false);
+    assert.equal(await storage.get("12345678-1234-1234-1234-123456789abc.png"), undefined);
+    assert.equal(await storage.delete("12345678-1234-1234-1234-123456789abc.png"), false);
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
 
