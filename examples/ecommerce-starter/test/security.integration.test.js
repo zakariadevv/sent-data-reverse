@@ -407,7 +407,10 @@ test("image uploads require an admin session and CSRF token, and media is served
     totalBytes: 0,
     maxImages: 1000,
     maxTotalBytes: 500 * 1024 * 1024,
-    maxBytesPerImage: 16
+    maxBytesPerImage: 16,
+    usedImages: 0,
+    unusedImages: 0,
+    productAssignments: 0
   });
 
   const uploaded = await fetch(`${base}/sdr/images`, {
@@ -439,7 +442,7 @@ test("image uploads require an admin session and CSRF token, and media is served
     maxTotalBytes: 500 * 1024 * 1024,
     maxBytesPerImage: 16,
     usedImages: 0,
-    unusedImages: 0,
+    unusedImages: 1,
     productAssignments: 0
   });
 
