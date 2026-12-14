@@ -48,7 +48,7 @@ export function createSdrAdminHandler({
   basePath = "/sdr/admin-api",
   maxBodyBytes = DEFAULT_BODY_LIMIT
 }) {
-  for (const method of ["getSchema", "getValues", "getValue", "setValue", "resetValue"]) {
+  for (const method of ["getSchema", "getValues", "getStoredValues", "getValue", "setValue", "resetValue"]) {
     if (typeof admin?.[method] !== "function") {
       throw new TypeError("admin must be an @sdr/admin client.");
     }
@@ -90,6 +90,9 @@ export function createSdrAdminHandler({
       if (route === "/values" && request.method === "GET") {
         return send(response, 200, { values: await admin.getValues() });
       }
+      if (route === "/stored-values" && request.method === "GET") {
+        return send(response, 200, { values: await admin.getStoredValues() });
+      }
 
       const match = route.match(/^\/values\/([^/]+)$/);
       if (!match) return send(response, 404, { error: "Not found" });
@@ -110,7 +113,23 @@ export function createSdrAdminHandler({
         if (!body || typeof body !== "object" || Array.isArray(body) || !Object.hasOwn(body, "value")) {
           return send(response, 400, { error: 'JSON body must contain a "value" property.' });
         }
-        return send(response, 200, { key, value: await admin.setValue(key, body.value) });
+        const options = {};
+        if (Object.hasOwn(body, "expectedStoredValueExists")) {
+          if (typeof body.expectedStoredValueExists !== "boolean") {
+            return send(response, 400, { error: '"expectedStoredValueExists" must be a boolean.' });
+          }
+          options.expectedStoredValueExists = body.expectedStoredValueExists;
+          if (body.expectedStoredValueExists) {
+            if (!Object.hasOwn(body, "expectedStoredValue")) {
+              return send(response, 400, { error: 'Conditional updates must include "expectedStoredValue".' });
+            }
+            options.expectedStoredValue = body.expectedStoredValue;
+          }
+        }
+        return send(response, 200, {
+          key,
+          value: await admin.setValue(key, body.value, options)
+        });
       }
       if (request.method === "DELETE") {
         return send(response, 200, { key, value: await admin.resetValue(key), reset: true });
@@ -119,8 +138,8 @@ export function createSdrAdminHandler({
       return send(response, 405, { error: "Method not allowed" });
     } catch (error) {
       const status = error.status ?? error.statusCode;
-      if (status === 400 || status === 404 || status === 413) {
-        return send(response, status, { error: error.message });
+      if (status === 400 || status === 404 || status === 409 || status === 413 || status === 501) {
+        return send(response, status, { error: error.message, ...(error.code ? { code: error.code } : {}) });
       }
       return send(response, 502, { error: "SDR admin request failed" });
     }
