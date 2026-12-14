@@ -106,6 +106,11 @@ const adminApi = createSdrAdminHandler({
 });
 
 const server = createServer(async (request, response) => {
+  response.setHeader("x-content-type-options", "nosniff");
+  response.setHeader("x-frame-options", "DENY");
+  response.setHeader("referrer-policy", "strict-origin-when-cross-origin");
+  response.setHeader("content-security-policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
+  if (isProduction) response.setHeader("strict-transport-security", "max-age=31536000; includeSubDomains");
   try {
     const url = new URL(request.url, `http://localhost:${port}`);
     const pathname = url.pathname;
