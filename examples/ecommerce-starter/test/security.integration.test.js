@@ -412,6 +412,7 @@ test("image uploads require an admin session and CSRF token, and media is served
     unusedImages: 0,
     productAssignments: 0,
     externalImageAssignments: 0,
+    invalidImageAssignments: 0,
     productsWithImages: 0,
     productsWithoutImages: 2
   });
@@ -448,6 +449,7 @@ test("image uploads require an admin session and CSRF token, and media is served
     unusedImages: 1,
     productAssignments: 0,
     externalImageAssignments: 0,
+    invalidImageAssignments: 0,
     productsWithImages: 0,
     productsWithoutImages: 2
   });
@@ -506,6 +508,7 @@ test("image uploads require an admin session and CSRF token, and media is served
     unusedImages: 0,
     productAssignments: 1,
     externalImageAssignments: 1,
+    invalidImageAssignments: 0,
     productsWithImages: 2,
     productsWithoutImages: 0
   });

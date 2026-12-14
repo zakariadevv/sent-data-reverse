@@ -147,7 +147,7 @@ if (!csrfResponse.ok) {
         const response = await fetch("/admin/image-usage", { credentials: "same-origin", cache: "no-store" });
         const payload = await response.json();
         if (!response.ok) throw new Error(payload?.error || `Could not load usage (HTTP ${response.status}).`);
-        details.textContent = `${payload.count} / ${payload.maxImages} images · ${formatBytes(payload.totalBytes)} / ${formatBytes(payload.maxTotalBytes)} used · ${payload.usedImages} used · ${payload.unusedImages} unused · ${payload.productAssignments} local assignments · ${payload.externalImageAssignments} external assignments · ${payload.productsWithoutImages} products without images · ${formatBytes(payload.maxBytesPerImage)} maximum per image`;
+        details.textContent = `${payload.count} / ${payload.maxImages} images · ${formatBytes(payload.totalBytes)} / ${formatBytes(payload.maxTotalBytes)} used · ${payload.usedImages} used · ${payload.unusedImages} unused · ${payload.productAssignments} local assignments · ${payload.externalImageAssignments} external assignments · ${payload.invalidImageAssignments} invalid assignments · ${payload.productsWithoutImages} products without images · ${formatBytes(payload.maxBytesPerImage)} maximum per image`;
       } catch (error) {
         details.textContent = error.message || "Could not load image storage usage.";
       }

@@ -363,11 +363,24 @@ const server = createServer(async (request, response) => {
         .map(product => product.imageUrl));
       const usedImages = images.filter(image => assignedUrls.has(image.url)).length;
       const productAssignments = catalog.filter(product => localImageUrls.has(product.imageUrl)).length;
+      const isValidExternalImageUrl = value => {
+        if (typeof value !== "string" || !value) return false;
+        try {
+          const parsed = new URL(value);
+          return parsed.protocol === "https:" && !parsed.username && !parsed.password;
+        } catch {
+          return false;
+        }
+      };
       const externalImageAssignments = catalog.filter(product =>
-        typeof product.imageUrl === "string" && product.imageUrl.length > 0 && !localImageUrls.has(product.imageUrl)
+        isValidExternalImageUrl(product.imageUrl)
+      ).length;
+      const invalidImageAssignments = catalog.filter(product =>
+        typeof product.imageUrl === "string" && product.imageUrl.length > 0 &&
+        !localImageUrls.has(product.imageUrl) && !isValidExternalImageUrl(product.imageUrl)
       ).length;
       const productsWithImages = catalog.filter(product =>
-        typeof product.imageUrl === "string" && product.imageUrl.length > 0
+        localImageUrls.has(product.imageUrl) || isValidExternalImageUrl(product.imageUrl)
       ).length;
       return sendJson(response, 200, {
         ...usage,
@@ -375,6 +388,7 @@ const server = createServer(async (request, response) => {
         unusedImages: images.length - usedImages,
         productAssignments,
         externalImageAssignments,
+        invalidImageAssignments,
         productsWithImages,
         productsWithoutImages: catalog.length - productsWithImages,
         maxImages: IMAGE_MAX_COUNT,
