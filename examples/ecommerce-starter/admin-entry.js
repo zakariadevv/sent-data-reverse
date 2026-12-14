@@ -99,12 +99,19 @@ if (!csrfResponse.ok) {
     const heading = usageRoot.querySelector("h2") || document.createElement("h2");
     const details = document.createElement("p");
     const refresh = document.createElement("button");
+    const filter = document.createElement("input");
     const gallery = document.createElement("div");
     const galleryStatus = document.createElement("p");
     refresh.type = "button";
-    refresh.textContent = "Refresh images";
-    refresh.addEventListener("click", loadImageLibrary);
-    usageRoot.replaceChildren(heading, details, refresh, galleryStatus, gallery);
+    refresh.textContent = "Refresh images & usage";
+    filter.type = "search";
+    filter.placeholder = "Filter images by ID or format";
+    filter.setAttribute("aria-label", "Filter media library");
+    refresh.addEventListener("click", async () => {
+      await Promise.all([loadImageUsage(), loadImageLibrary()]);
+    });
+    filter.addEventListener("input", renderImageLibrary);
+    usageRoot.replaceChildren(heading, details, refresh, filter, galleryStatus, gallery);
     gallery.setAttribute("aria-label", "Uploaded image library");
     gallery.style.display = "grid";
     gallery.style.gridTemplateColumns = "repeat(auto-fill, minmax(150px, 1fr))";
@@ -122,7 +129,6 @@ if (!csrfResponse.ok) {
       return `${value.toFixed(1)} ${unit}`;
     }
     async function loadImageUsage() {
-      refresh.disabled = true;
       details.textContent = "Loading image storage usage…";
       try {
         const response = await fetch("/admin/image-usage", { credentials: "same-origin", cache: "no-store" });
@@ -131,8 +137,75 @@ if (!csrfResponse.ok) {
         details.textContent = `${payload.count} / ${payload.maxImages} images · ${formatBytes(payload.totalBytes)} / ${formatBytes(payload.maxTotalBytes)} used · ${formatBytes(payload.maxBytesPerImage)} maximum per image`;
       } catch (error) {
         details.textContent = error.message || "Could not load image storage usage.";
-      } finally {
-        refresh.disabled = false;
+      }
+    }
+    let imageItems = [];
+    function renderImageLibrary() {
+      gallery.replaceChildren();
+      const query = filter.value.trim().toLowerCase();
+      const visibleItems = imageItems.filter(item =>
+        `${item.id} ${item.contentType} ${item.url}`.toLowerCase().includes(query)
+      );
+      if (!visibleItems.length) {
+        galleryStatus.textContent = imageItems.length
+          ? "No images match this filter."
+          : "No uploaded images yet. Upload an image from a product editor to see it here.";
+        return;
+      }
+      galleryStatus.textContent = `${visibleItems.length} of ${imageItems.length} uploaded image(s)`;
+      for (const item of visibleItems) {
+        const card = document.createElement("article");
+        const image = document.createElement("img");
+        const meta = document.createElement("p");
+        const copy = document.createElement("button");
+        const remove = document.createElement("button");
+        image.src = item.url;
+        image.alt = item.id;
+        image.loading = "lazy";
+        image.style.width = "100%";
+        image.style.aspectRatio = "1";
+        image.style.objectFit = "contain";
+        image.style.background = "#f3f4f6";
+        const date = Number.isFinite(Date.parse(item.modifiedAt))
+          ? new Date(item.modifiedAt).toLocaleString()
+          : "Unknown date";
+        meta.textContent = `${item.contentType} · ${formatBytes(item.size)} · ${date}`;
+        copy.type = "button";
+        copy.textContent = "Copy image URL";
+        copy.addEventListener("click", async () => {
+          try {
+            if (!navigator.clipboard?.writeText) throw new Error("Clipboard access is unavailable.");
+            await navigator.clipboard.writeText(new URL(item.url, window.location.origin).href);
+            galleryStatus.textContent = "Image URL copied.";
+          } catch (error) {
+            galleryStatus.textContent = error.message || "Could not copy image URL.";
+          }
+        });
+        remove.type = "button";
+        remove.textContent = "Delete image";
+        remove.addEventListener("click", async () => {
+          if (!window.confirm("Permanently delete this image? Images assigned to products cannot be deleted.")) return;
+          remove.disabled = true;
+          try {
+            const result = await fetch(`/admin/images/${encodeURIComponent(item.id)}`, {
+              method: "DELETE",
+              credentials: "same-origin",
+              headers: { "x-csrf-token": csrfToken }
+            });
+            const body = await result.json();
+            if (!result.ok) {
+              const linked = body.productIds?.length ? ` Used by: ${body.productIds.join(", ")}.` : "";
+              throw new Error((body.error || `Delete failed (HTTP ${result.status}).`) + linked);
+            }
+            window.dispatchEvent(new Event("sdr:image-storage-updated"));
+            await Promise.all([loadImageUsage(), loadImageLibrary()]);
+          } catch (error) {
+            galleryStatus.textContent = error.message || "Could not delete image.";
+            remove.disabled = false;
+          }
+        });
+        card.append(image, meta, copy, remove);
+        gallery.append(card);
       }
     }
     async function loadImageLibrary() {
@@ -142,51 +215,9 @@ if (!csrfResponse.ok) {
         const response = await fetch("/admin/images", { credentials: "same-origin", cache: "no-store" });
         const payload = await response.json();
         if (!response.ok) throw new Error(payload?.error || `Could not load images (HTTP ${response.status}).`);
-        gallery.replaceChildren();
-        if (!payload.images.length) {
-          galleryStatus.textContent = "No uploaded images yet. Upload an image from a product editor to see it here.";
-          return;
-        }
-        galleryStatus.textContent = `${payload.images.length} uploaded image(s)`;
-        for (const item of payload.images) {
-          const card = document.createElement("article");
-          const image = document.createElement("img");
-          const meta = document.createElement("p");
-          const remove = document.createElement("button");
-          image.src = item.url;
-          image.alt = item.id;
-          image.loading = "lazy";
-          image.style.width = "100%";
-          image.style.aspectRatio = "1";
-          image.style.objectFit = "contain";
-          image.style.background = "#f3f4f6";
-          meta.textContent = `${item.contentType} · ${formatBytes(item.size)}`;
-          remove.type = "button";
-          remove.textContent = "Delete image";
-          remove.addEventListener("click", async () => {
-            if (!window.confirm("Permanently delete this image? Images assigned to products cannot be deleted.")) return;
-            remove.disabled = true;
-            try {
-              const result = await fetch(`/admin/images/${encodeURIComponent(item.id)}`, {
-                method: "DELETE",
-                credentials: "same-origin",
-                headers: { "x-csrf-token": csrfToken }
-              });
-              const body = await result.json();
-              if (!result.ok) {
-                const linked = body.productIds?.length ? ` Used by: ${body.productIds.join(", ")}.` : "";
-                throw new Error((body.error || `Delete failed (HTTP ${result.status}).`) + linked);
-              }
-              window.dispatchEvent(new Event("sdr:image-storage-updated"));
-              await loadImageLibrary();
-            } catch (error) {
-              galleryStatus.textContent = error.message || "Could not delete image.";
-              remove.disabled = false;
-            }
-          });
-          card.append(image, meta, remove);
-          gallery.append(card);
-        }
+        if (!Array.isArray(payload.images)) throw new Error("Image library response is invalid.");
+        imageItems = payload.images;
+        renderImageLibrary();
       } catch (error) {
         galleryStatus.textContent = error.message || "Could not load image library.";
       } finally {
