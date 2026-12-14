@@ -197,7 +197,6 @@ if (!csrfResponse.ok) {
               const linked = body.productIds?.length ? ` Used by: ${body.productIds.join(", ")}.` : "";
               throw new Error((body.error || `Delete failed (HTTP ${result.status}).`) + linked);
             }
-            window.dispatchEvent(new Event("sdr:image-storage-updated"));
             await Promise.all([loadImageUsage(), loadImageLibrary()]);
           } catch (error) {
             galleryStatus.textContent = error.message || "Could not delete image.";
@@ -216,9 +215,18 @@ if (!csrfResponse.ok) {
         const payload = await response.json();
         if (!response.ok) throw new Error(payload?.error || `Could not load images (HTTP ${response.status}).`);
         if (!Array.isArray(payload.images)) throw new Error("Image library response is invalid.");
-        imageItems = payload.images;
+        imageItems = payload.images.filter(item =>
+          item && typeof item.id === "string" &&
+          typeof item.url === "string" &&
+          /^[/]media[/][0-9a-f-]{36}[.](?:jpg|png|gif|webp)$/i.test(item.url) &&
+          item.url.endsWith(item.id) &&
+          typeof item.contentType === "string" &&
+          Number.isSafeInteger(item.size) && item.size >= 0
+        );
         renderImageLibrary();
       } catch (error) {
+        imageItems = [];
+        gallery.replaceChildren();
         galleryStatus.textContent = error.message || "Could not load image library.";
       } finally {
         refresh.disabled = false;

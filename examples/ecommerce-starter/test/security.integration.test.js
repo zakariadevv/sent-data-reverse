@@ -421,6 +421,8 @@ test("image uploads require an admin session and CSRF token, and media is served
 
   const imageLibrary = await fetch(`${base}/admin/images`, { headers: { cookie } });
   assert.equal(imageLibrary.status, 200);
+  assert.equal(imageLibrary.headers.get("cache-control"), "no-store");
+  assert.equal(imageLibrary.headers.get("x-content-type-options"), "nosniff");
   const listedImages = (await imageLibrary.json()).images;
   assert.equal(listedImages.length, 1);
   assert.deepEqual(
