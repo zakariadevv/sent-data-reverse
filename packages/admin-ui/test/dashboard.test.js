@@ -458,7 +458,7 @@ test("previews only safe HTTPS and local media product image URLs", async () => 
   assert.equal(preview.src, "https://cdn.example.com/bag.jpg");
   assert.equal(preview.attributes.referrerpolicy, "no-referrer");
 
-  const imageUrl = walk(root, node => node.tagName === "input" && node.name.endsWith("-imageUrl"))[0];
+  const imageUrl = walk(root, node => node.tagName === "input" && typeof node.name === "string" && node.name.endsWith("-imageUrl"))[0];
   imageUrl.value = "javascript:alert(1)";
   imageUrl.listeners.input();
   assert.equal(preview.hidden, true);
