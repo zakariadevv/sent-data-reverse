@@ -295,3 +295,26 @@ const sdr = createSdr({
 ```
 
 Use a connected Redis client for storage and a dedicated duplicated subscriber connection for Pub/Sub. The application owns all connections and their shutdown. Configure Redis persistence, backups, access control, and network security to meet your durability and security requirements; this adapter alone does not configure them. Redis Pub/Sub remains transient and is not a durable event log.
+
+
+## Conditional updates and concurrent editors
+
+For storage adapters that implement atomic `compareAndSet(key, expectedStoredValue, nextValue)`, the core supports optimistic concurrency checks. Read the raw stored override with `getStoredValue(key)`, then pass that exact value as `expectedStoredValue` when saving. If another writer changed it first, SDR rejects the write with an error whose `code` is `SDR_CONFLICT`.
+
+```js
+const previous = await sdr.getStoredValue("store.title");
+
+try {
+  await sdr.setValue("store.title", "Updated title", {
+    expectedStoredValue: previous
+  });
+} catch (error) {
+  if (error.code === "SDR_CONFLICT") {
+    // Reload the latest value and ask the editor to review the conflict.
+  } else {
+    throw error;
+  }
+}
+```
+
+The Redis storage adapter implements this operation atomically with a Redis Lua script. The local file adapter does not currently support cross-process compare-and-set, so it rejects conditional writes. Existing unconditional `setValue(key, value)` calls remain supported, but they retain last-write-wins behavior. The Admin API/UI does not yet expose conflict-aware editing; this is a core and storage foundation for that next integration step.
