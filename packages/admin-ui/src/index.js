@@ -91,26 +91,42 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
       const upload = element(document, "button", { type: "button" }, "Upload image");
       const browse = element(document, "button", { type: "button" }, "Choose existing image");
       const uploadStatus = element(document, "small", {}, "");
+      const pickerHost = element(document, "div", { className: "sdr-media-picker" });
       browse.addEventListener("click", async () => {
         browse.disabled = true;
         uploadStatus.textContent = "Loading image library…";
         try {
-          const images = await listImages();
+          const images = (await listImages()).filter((image) =>
+            typeof image?.url === "string" &&
+            /^[/]media[/][0-9a-f-]{36}[.](?:jpg|png|gif|webp)$/i.test(image.url)
+          );
           if (!images.length) {
-            uploadStatus.textContent = "No uploaded images are available yet.";
+            pickerHost.replaceChildren();
+            uploadStatus.textContent = "No valid uploaded images are available yet.";
             return;
           }
+          const search = element(document, "input", {
+            type: "search",
+            placeholder: "Filter by image ID or format",
+            "aria-label": "Filter uploaded images"
+          });
           const picker = element(document, "select", { "aria-label": "Choose an uploaded image" });
-          picker.append(element(document, "option", { value: "" }, "Select an image"));
-          for (const image of images) {
-            if (typeof image?.url !== "string" || !/^[/]media[/][0-9a-f-]{36}[.](?:jpg|png|gif|webp)$/i.test(image.url)) continue;
-            picker.append(element(document, "option", { value: image.url }, `${image.id} · ${image.contentType}`));
-          }
-          if (picker.children.length < 2) {
-            uploadStatus.textContent = "The image library returned no valid media URLs.";
-            return;
-          }
           const useSelected = element(document, "button", { type: "button" }, "Use selected image");
+          function renderOptions() {
+            const query = search.value.trim().toLowerCase();
+            const matches = images.filter((image) =>
+              `${image.id} ${image.contentType} ${image.url}`.toLowerCase().includes(query)
+            );
+            picker.replaceChildren(element(document, "option", { value: "" }, "Select an image"));
+            for (const image of matches) {
+              picker.append(element(document, "option", { value: image.url }, `${image.id} · ${image.contentType}`));
+            }
+            useSelected.disabled = matches.length === 0;
+            uploadStatus.textContent = matches.length
+              ? `${matches.length} matching image(s). Choose one, then apply it.`
+              : "No images match this filter.";
+          }
+          search.addEventListener("input", renderOptions);
           useSelected.addEventListener("click", () => {
             if (!picker.value) {
               uploadStatus.textContent = "Select an image first.";
@@ -120,8 +136,8 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
             updateImagePreview();
             uploadStatus.textContent = "Existing image selected. Save the product to publish the change.";
           });
-          card.insertBefore?.(picker, upload) ?? card.append(picker);
-          card.insertBefore?.(useSelected, upload) ?? card.append(useSelected);
+          pickerHost.replaceChildren(search, picker, useSelected);
+          renderOptions();
         } catch (error) {
           uploadStatus.textContent = error.message || "Could not load the image library.";
         } finally {
@@ -144,7 +160,7 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
           upload.disabled = false;
         }
       });
-      card.append(imagePreview, fileInput, upload, browse, clearImage, uploadStatus, remove);
+      card.append(imagePreview, fileInput, upload, browse, pickerHost, clearImage, uploadStatus, remove);
       root.append(card);
       rows.push(controls);
     });

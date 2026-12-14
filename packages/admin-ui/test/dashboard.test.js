@@ -463,6 +463,15 @@ test("selects an existing uploaded image from the authenticated media library", 
   const picker = walk(root, node => node.tagName === "select").find(node => node.attributes["aria-label"] === "Choose an uploaded image");
   assert.ok(picker);
   assert.equal(picker.children.length, 2);
+  const filter = walk(root, node => node.tagName === "input" && node.attributes["aria-label"] === "Filter uploaded images")[0];
+  assert.ok(filter);
+  filter.value = "webp";
+  filter.listeners.input();
+  assert.equal(picker.children.length, 1);
+  assert.equal(picker.children[0].textContent, "Select an image");
+  filter.value = "123e4567";
+  filter.listeners.input();
+  assert.equal(picker.children.length, 2);
   picker.value = "/media/123e4567-e89b-12d3-a456-426614174000.png";
   const use = walk(root, node => node.tagName === "button").find(button => button.textContent === "Use selected image");
   use.listeners.click();
