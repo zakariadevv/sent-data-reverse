@@ -35,7 +35,7 @@ Requires Node.js 20+.
 
 4. Open `http://localhost:3000` for the storefront and `http://localhost:3000/admin` for the admin login. Use the password held in `SDR_DEMO_PASSWORD`.
 
-The demo uses signed, HttpOnly, SameSite=Strict cookies, an in-memory eight-hour session, and a per-session CSRF token required for admin writes. Responses also include a restrictive Content Security Policy, clickjacking protection, MIME-sniffing protection, and a referrer policy. HSTS and Secure cookies are enabled when `NODE_ENV=production`. Sessions are cleared on restart.
+The demo uses signed, HttpOnly, SameSite=Strict cookies, an in-memory eight-hour session, and a per-session CSRF token required for admin writes. Login is limited to five failed attempts per remote address in a 15-minute window. The in-memory limiter tracks at most 10,000 address buckets; while full, new untracked addresses are temporarily denied until a bucket expires. Responses also include a restrictive Content Security Policy, clickjacking protection, MIME-sniffing protection, and a referrer policy. HSTS and Secure cookies are enabled when `NODE_ENV=production`. Sessions and rate-limit state are cleared on restart.
 
 ## What it demonstrates
 
