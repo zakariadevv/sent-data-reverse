@@ -41,7 +41,8 @@ The demo uses signed, HttpOnly, SameSite=Strict cookies, an in-memory eight-hour
 
 - The developer defines editable keys and validation in `schema.js`.
 - Only values explicitly marked `public: true` are returned to the storefront.
-- Product catalog values are validated server-side.
+- Product catalog values are validated server-side, including optional HTTPS product image URLs.
+- The product editor accepts an image URL; the storefront renders it without uploading files or requiring a storage provider.
 - The browser dashboard uses a same-origin bridge; the SDR bearer token never reaches browser code.
 - Login, permission check, and CSRF validation are demonstrated in the sample server.
 
@@ -55,6 +56,6 @@ This local demonstration is intentionally small. Before production use:
 - Use a durable private storage adapter. The included JSON file adapter requires a persistent writable filesystem and is not durable on ephemeral serverless storage.
 - Never expose `SDR_ADMIN_TOKEN` or `SDR_SESSION_SECRET` in browser code or public environment variables.
 
-For Vercel, Cloudflare, and other immutable/serverless deployments, use a durable external storage adapter or Git-backed publishing adapter; SDR does not directly rewrite deployed static files.
+For Vercel, Cloudflare, and other immutable/serverless deployments, use a durable external storage adapter or Git-backed publishing adapter; SDR does not directly rewrite deployed static files. Product image URLs must point to an HTTPS image host that permits browser delivery.
 
 This is an integration starter, not a complete checkout, payment, inventory, or production authentication product.
