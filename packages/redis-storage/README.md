@@ -27,7 +27,7 @@ The application owns Redis connection lifecycle, persistence, backups, access co
 
 ## Atomic conditional updates
 
-The adapter exposes `compareAndSet(key, expectedStoredValue, nextValue)`. It uses a Redis Lua script so checking the expected current value and writing the next value happen atomically on the Redis server.
+The adapter exposes `compareAndSet(key, expectedStoredValue, nextValue)` and `compareAndDelete(key, expectedStoredValue)`. Both use Redis Lua scripts so checking the expected current value and writing or deleting happen atomically on the Redis server. For resets, passing `undefined` as the expected value asserts that no override exists and leaves the key absent.
 
 ```js
 const previous = await sdr.getStoredValue("site.title");
@@ -45,10 +45,10 @@ try {
 }
 ```
 
-Use `getStoredValue(key)` to read the raw stored override. It returns `undefined` when no override exists (even when the schema supplies a default). Pass that exact value as `expectedStoredValue`. Conditional writes fail with `SDR_CONFLICT` when the stored value has changed. Adapters without an atomic `compareAndSet` method reject conditional writes rather than silently performing an unsafe read-then-write.
+Use `getStoredValue(key)` to read the raw stored override. It returns `undefined` when no override exists (even when the schema supplies a default). Pass that exact value as `expectedStoredValue`. Conditional writes fail with `SDR_CONFLICT` when the stored value has changed. Adapters without an atomic `compareAndSet` method reject conditional writes, and adapters without an atomic `compareAndDelete` method reject conditional resets rather than silently performing an unsafe read-then-write.
 
 Normal `setValue(key, value)` calls remain unconditional for backward compatibility. The file adapter does not currently provide cross-process atomic compare-and-set, so conditional writes are supported only by adapters that explicitly implement the atomic contract.
 
 ## Redis client requirements
 
-The standard methods require `get`, `set`, and `del`. Atomic conditional writes additionally require node-redis `eval` support. The package does not create or close clients and does not configure Redis persistence.
+The standard methods require `get`, `set`, and `del`. Atomic conditional writes and resets additionally require node-redis `eval` support. The package does not create or close clients and does not configure Redis persistence.
