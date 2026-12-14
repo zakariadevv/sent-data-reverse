@@ -62,3 +62,24 @@ test("validates limiter configuration and keys", () => {
   });
   assert.throws(() => limiter.getState(""), /key/);
 });
+
+test("rejects expired, cleared, and forged attempt states", () => {
+  let time = 100;
+  const limiter = createLoginRateLimiter({
+    windowMs: 100,
+    maxAttempts: 3,
+    maxTrackedAddresses: 2,
+    now: () => time
+  });
+
+  const expired = limiter.getState("client-a").state;
+  time = 200;
+  assert.throws(() => limiter.recordFailure(expired), /valid active attempt state/);
+
+  time = 300;
+  const cleared = limiter.getState("client-a").state;
+  limiter.clear("client-a");
+  assert.throws(() => limiter.recordFailure(cleared), /valid active attempt state/);
+
+  assert.throws(() => limiter.recordFailure({ count: 0, resetAt: 1_000 }), /valid active attempt state/);
+});
