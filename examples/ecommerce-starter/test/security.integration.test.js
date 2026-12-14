@@ -32,7 +32,9 @@ async function startStarter(t, options = {}) {
       ...(options.sessionTtlMs ? { SDR_SESSION_TTL_MS: String(options.sessionTtlMs) } : {}),
       ...(options.loginMaxTrackedAddresses ? { SDR_LOGIN_MAX_TRACKED_ADDRESSES: String(options.loginMaxTrackedAddresses) } : {}),
       ...(options.loginWindowMs ? { SDR_LOGIN_WINDOW_MS: String(options.loginWindowMs) } : {}),
-      ...(options.imageMaxBytes ? { SDR_IMAGE_MAX_BYTES: String(options.imageMaxBytes) } : {})
+      ...(options.imageMaxBytes ? { SDR_IMAGE_MAX_BYTES: String(options.imageMaxBytes) } : {}),
+      ...(options.imageMaxCount ? { SDR_IMAGE_MAX_COUNT: String(options.imageMaxCount) } : {}),
+      ...(options.imageMaxTotalBytes ? { SDR_IMAGE_MAX_TOTAL_BYTES: String(options.imageMaxTotalBytes) } : {})
     },
     stdio: ["ignore", "pipe", "pipe"]
   });
@@ -492,4 +494,44 @@ test("image uploads require an admin session and CSRF token, and media is served
     headers: { cookie, "x-csrf-token": csrfToken }
   });
   assert.equal(deleteMissing.status, 404);
+});
+
+
+test("image upload endpoint enforces configured storage quotas and reports 507", async t => {
+  const { base, password } = await startStarter(t, {
+    imageMaxCount: 1,
+    imageMaxTotalBytes: 12
+  });
+  const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0]);
+  const login = await fetch(`${base}/admin/login`, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ password }),
+    redirect: "manual"
+  });
+  assert.equal(login.status, 303);
+  const cookie = login.headers.get("set-cookie")?.split(";")[0];
+  const csrfResponse = await fetch(`${base}/admin/csrf`, { headers: { cookie } });
+  const { csrfToken } = await csrfResponse.json();
+  const headers = { cookie, "x-csrf-token": csrfToken, "content-type": "image/png" };
+
+  const first = await fetch(`${base}/sdr/images`, { method: "POST", headers, body: png });
+  assert.equal(first.status, 201);
+  const firstImage = await first.json();
+
+  const overQuota = await fetch(`${base}/sdr/images`, { method: "POST", headers, body: png });
+  assert.equal(overQuota.status, 507);
+  assert.match((await overQuota.json()).error, /quota exceeded/i);
+
+  const usage = await fetch(`${base}/admin/image-usage`, { headers: { cookie } });
+  assert.deepEqual((await usage.json()).count, 1);
+
+  const deleted = await fetch(`${base}/admin/images/${firstImage.id}`, {
+    method: "DELETE",
+    headers: { cookie, "x-csrf-token": csrfToken }
+  });
+  assert.equal(deleted.status, 200);
+
+  const afterDelete = await fetch(`${base}/sdr/images`, { method: "POST", headers, body: png });
+  assert.equal(afterDelete.status, 201);
 });
