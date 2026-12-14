@@ -190,7 +190,14 @@ const server = createServer(async (request, response) => {
     if (mediaMatch && request.method === "GET") {
       const media = await imageStorage.get(mediaMatch[1]);
       if (!media) return sendJson(response, 404, { error: "Image not found." });
-      response.writeHead(200, { "content-type": media.contentType, "content-length": media.bytes.length, "cache-control": "public, max-age=31536000, immutable", "x-content-type-options": "nosniff" });
+      response.writeHead(200, {
+        "content-type": media.contentType,
+        "content-length": media.bytes.length,
+        "cache-control": "public, max-age=31536000, immutable",
+        "x-content-type-options": "nosniff",
+        "cross-origin-resource-policy": "same-origin",
+        "content-disposition": `inline; filename="${mediaMatch[1]}"`
+      });
       return response.end(media.bytes);
     }
     if (pathname === "/admin/login" && request.method === "GET") {
