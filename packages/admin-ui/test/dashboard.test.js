@@ -18,6 +18,7 @@ class FakeElement {
   replaceChildren(...nodes) { this.children = [...nodes]; }
   setAttribute(name, value) { this.attributes[name] = String(value); }
   addEventListener(name, callback) { this.listeners[name] = callback; }
+  files = [];
   getAttribute(name) { return this.attributes[name]; }
 }
 function fakeRoot() {
@@ -401,5 +402,31 @@ test("adds and removes products in the structured catalog editor", async () => {
   buttons = walk(root, (node) => node.tagName === "button");
   await buttons.find((button) => button.textContent === "Remove product").listeners.click();
   assert.equal(walk(root, (node) => node.tagName === "input").length, 5);
+  dashboard.destroy();
+});
+
+
+test("uploads a product image through the authenticated image endpoint", async () => {
+  const root = fakeRoot();
+  const calls = [];
+  const initial = [{ id: "bag", name: "Bag", description: "", price: 2 }];
+  const fetchImpl = async (url, options = {}) => {
+    calls.push({ url, options });
+    if (url.endsWith("/schema")) return { ok: true, status: 200, json: async () => ({ schema: { "products.catalog": { type: "array", editor: "products", default: initial } } }) };
+    if (url.endsWith("/stored-values")) return { ok: true, status: 200, json: async () => ({ values: { "products.catalog": { exists: false } } }) };
+    if (url.endsWith("/values") && !options.method) return { ok: true, status: 200, json: async () => ({ values: { "products.catalog": initial } }) };
+    if (url.endsWith("/images") && options.method === "POST") return { ok: true, status: 201, json: async () => ({ id: "image.png", url: "/media/image.png" }) };
+    throw new Error("Unexpected request");
+  };
+  const dashboard = mountSdrAdminUI({ root, fetchImpl, headers: () => ({ "x-csrf-token": "csrf" }) });
+  await dashboard.ready;
+  const fileInput = walk(root, (node) => node.tagName === "input" && node.type === "file")[0];
+  fileInput.files = [{ type: "image/png", name: "bag.png" }];
+  const upload = walk(root, (node) => node.tagName === "button").find((button) => button.textContent === "Upload image");
+  await upload.listeners.click();
+  assert.equal(calls.at(-1).url, "/sdr/admin-api/images");
+  assert.equal(calls.at(-1).options.headers["x-csrf-token"], "csrf");
+  assert.equal(calls.at(-1).options.headers["content-type"], "image/png");
+  assert.equal(walk(root, (node) => node.tagName === "input" && node.type === "text").at(-1).value, "/media/image.png");
   dashboard.destroy();
 });
