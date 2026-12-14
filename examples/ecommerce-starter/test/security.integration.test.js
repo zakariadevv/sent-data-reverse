@@ -515,6 +515,15 @@ test("image upload endpoint enforces configured storage quotas and reports 507",
   const { csrfToken } = await csrfResponse.json();
   const headers = { cookie, "x-csrf-token": csrfToken, "content-type": "image/png" };
 
+  const mismatchedBytes = Buffer.from("GIF89a000000", "ascii");
+  const mismatched = await fetch(`${base}/sdr/images`, {
+    method: "POST", headers, body: mismatchedBytes
+  });
+  assert.equal(mismatched.status, 400);
+  assert.match((await mismatched.json()).error, /valid JPEG, PNG, GIF, and WebP/i);
+  const usageAfterRejectedUpload = await fetch(`${base}/admin/image-usage`, { headers: { cookie } });
+  assert.equal((await usageAfterRejectedUpload.json()).count, 0);
+
   const first = await fetch(`${base}/sdr/images`, { method: "POST", headers, body: png });
   assert.equal(first.status, 201);
   const firstImage = await first.json();
