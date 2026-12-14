@@ -437,7 +437,10 @@ test("image uploads require an admin session and CSRF token, and media is served
     totalBytes: png.length,
     maxImages: 1000,
     maxTotalBytes: 500 * 1024 * 1024,
-    maxBytesPerImage: 16
+    maxBytesPerImage: 16,
+    usedImages: 0,
+    unusedImages: 0,
+    productAssignments: 0
   });
 
   const media = await fetch(new URL(result.url, base));
@@ -481,6 +484,18 @@ test("image uploads require an admin session and CSRF token, and media is served
   assert.deepEqual(assignedImages.find(image => image.url === result.url).products, [
     { id: "canvas-bag", name: "Everyday Canvas Bag" }
   ]);
+  const assignedUsage = await fetch(`${base}/admin/image-usage`, { headers: { cookie } });
+  assert.equal(assignedUsage.status, 200);
+  assert.deepEqual(await assignedUsage.json(), {
+    count: 1,
+    totalBytes: png.length,
+    maxImages: 1000,
+    maxTotalBytes: 500 * 1024 * 1024,
+    maxBytesPerImage: 16,
+    usedImages: 1,
+    unusedImages: 0,
+    productAssignments: 1
+  });
 
   assert.equal(blockedDelete.status, 409);
   assert.deepEqual(await blockedDelete.json(), {
@@ -498,6 +513,12 @@ test("image uploads require an admin session and CSRF token, and media is served
   assert.equal(unassigned.status, 200);
   const unassignedLibrary = await fetch(`${base}/admin/images`, { headers: { cookie } });
   assert.deepEqual((await unassignedLibrary.json()).images.find(image => image.url === result.url).productIds, []);
+  const unassignedUsage = await fetch(`${base}/admin/image-usage`, { headers: { cookie } });
+  assert.equal(unassignedUsage.status, 200);
+  const unassignedStats = await unassignedUsage.json();
+  assert.equal(unassignedStats.usedImages, 0);
+  assert.equal(unassignedStats.unusedImages, 1);
+  assert.equal(unassignedStats.productAssignments, 0);
 
 
   const deleted = await fetch(`${base}/admin/images/${result.url.split("/").at(-1)}`, {

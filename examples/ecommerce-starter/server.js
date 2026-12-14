@@ -352,9 +352,21 @@ const server = createServer(async (request, response) => {
     }
     if (pathname === "/admin/image-usage" && request.method === "GET") {
       if (request.session?.user?.canManageStore !== true) return sendJson(response, 401, { error: "Unauthorized" });
-      const usage = await imageStorage.usage();
+      const [usage, images, catalog] = await Promise.all([
+        imageStorage.usage(),
+        imageStorage.list(),
+        sdr.value("products.catalog")
+      ]);
+      const assignedUrls = new Set(catalog
+        .filter(product => typeof product.imageUrl === "string")
+        .map(product => product.imageUrl));
+      const usedImages = images.filter(image => assignedUrls.has(image.url)).length;
+      const productAssignments = catalog.filter(product => typeof product.imageUrl === "string").length;
       return sendJson(response, 200, {
         ...usage,
+        usedImages,
+        unusedImages: images.length - usedImages,
+        productAssignments,
         maxImages: IMAGE_MAX_COUNT,
         maxTotalBytes: IMAGE_MAX_TOTAL_BYTES,
         maxBytesPerImage: IMAGE_MAX_BYTES
