@@ -1,4 +1,15 @@
 
+const COMPARE_AND_DELETE_SCRIPT = `
+local current = redis.call("GET", KEYS[1])
+if ARGV[1] == "0" then
+  if current then return 0 end
+  return 1
+end
+if current ~= ARGV[2] then return 0 end
+redis.call("DEL", KEYS[1])
+return 1
+`;
+
 const COMPARE_AND_SET_SCRIPT = `
 local current = redis.call("GET", KEYS[1])
 if ARGV[1] == "0" then
@@ -70,6 +81,22 @@ export function createRedisStorage({ client, prefix = "sdr:data:" } = {}) {
       const result = await client.eval(COMPARE_AND_SET_SCRIPT, {
         keys: [redisKey(key)],
         arguments: [expectedExists, expectedSerialized, nextSerialized]
+      });
+      return Number(result) === 1;
+    },
+
+    async compareAndDelete(key, expectedValue) {
+      if (typeof client.eval !== "function") {
+        throw new Error("Redis client must implement eval() for atomic compareAndDelete.");
+      }
+      const expectedExists = expectedValue === undefined ? "0" : "1";
+      const expectedSerialized = expectedExists === "0" ? "" : JSON.stringify(expectedValue);
+      if (expectedExists === "1" && expectedSerialized === undefined) {
+        throw new TypeError("Redis compareAndDelete value must be JSON-serializable.");
+      }
+      const result = await client.eval(COMPARE_AND_DELETE_SCRIPT, {
+        keys: [redisKey(key)],
+        arguments: [expectedExists, expectedSerialized]
       });
       return Number(result) === 1;
     },
