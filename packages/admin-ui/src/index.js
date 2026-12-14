@@ -81,6 +81,13 @@ function createProductListEditor(document, initialValue, uploadImage) {
         render();
       });
       const fileInput = element(document, "input", { type: "file", accept: "image/jpeg,image/png,image/gif,image/webp" });
+      const clearImage = element(document, "button", { type: "button" }, "Remove image");
+      clearImage.addEventListener("click", () => {
+        controls.imageUrl.value = "";
+        fileInput.value = "";
+        uploadStatus.textContent = "Image removed from this product. Save the product to publish the change.";
+        updateImagePreview();
+      });
       const upload = element(document, "button", { type: "button" }, "Upload image");
       const uploadStatus = element(document, "small", {}, "");
       upload.addEventListener("click", async () => {
@@ -99,7 +106,7 @@ function createProductListEditor(document, initialValue, uploadImage) {
           upload.disabled = false;
         }
       });
-      card.append(imagePreview, fileInput, upload, uploadStatus, remove);
+      card.append(imagePreview, fileInput, upload, clearImage, uploadStatus, remove);
       root.append(card);
       rows.push(controls);
     });
