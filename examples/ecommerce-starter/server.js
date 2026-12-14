@@ -12,6 +12,7 @@ import { createSdrAdmin } from "@sdr/admin";
 import { createSdrAdminHandler } from "@sdr/admin/http-handler";
 import { storeSchema } from "./schema.js";
 import { createLoginRateLimiter } from "./login-rate-limiter.js";
+import { createLocalImageStorageAdapter } from "./image-storage.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.PORT || 3000);
@@ -30,6 +31,7 @@ function readPositiveSafeInteger(name, fallback) {
   return value;
 }
 const SESSION_TTL_MS = readPositiveSafeInteger("SDR_SESSION_TTL_MS", 8 * 60 * 60 * 1000);
+const IMAGE_MAX_BYTES = readPositiveSafeInteger("SDR_IMAGE_MAX_BYTES", 5 * 1024 * 1024);
 const SESSION_MAX_ACTIVE = readPositiveSafeInteger("SDR_SESSION_MAX_ACTIVE", 10_000);
 const sessions = new Map();
 const LOGIN_MAX_ATTEMPTS = 5;
@@ -104,6 +106,20 @@ async function readForm(request, limit = 4096) {
   }
   return new URLSearchParams(body);
 }
+async function readImageBody(request, maxBytes) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of request) {
+    size += chunk.length;
+    if (size > maxBytes) {
+      const error = new Error("Image upload exceeds the configured size limit.");
+      error.statusCode = 413;
+      throw error;
+    }
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks, size);
+}
 function sendJson(response, status, value) {
   response.writeHead(status, {
     "content-type": "application/json; charset=utf-8",
@@ -121,6 +137,10 @@ const sdr = createSdr({
   adapter: createFileAdapter({ directory: dataDirectory })
 });
 const sdrApi = createSdrHandler({ sdr, token: adminToken });
+const imageStorage = createLocalImageStorageAdapter({
+  directory: process.env.SDR_IMAGE_DIR || join(dataDirectory, "images"),
+  maxBytes: IMAGE_MAX_BYTES
+});
 const admin = createSdrAdmin({
   baseUrl: process.env.SDR_API_URL || `http://127.0.0.1:${port}`,
   token: adminToken
@@ -148,6 +168,27 @@ const server = createServer(async (request, response) => {
     const pathname = url.pathname;
     attachSession(request);
 
+    if (pathname === "/sdr/images" && request.method === "POST") {
+      if (request.session?.user?.canManageStore !== true) return sendJson(response, 401, { error: "Unauthorized" });
+      const csrf = request.headers["x-csrf-token"];
+      if (typeof csrf !== "string" || !safeEqual(csrf, request.session.csrfToken)) return sendJson(response, 403, { error: "Invalid CSRF token." });
+      const contentType = String(request.headers["content-type"] || "").split(";")[0].trim().toLowerCase();
+      if (!["image/jpeg", "image/png", "image/gif", "image/webp"].includes(contentType)) return sendJson(response, 415, { error: "Only JPEG, PNG, GIF, and WebP images are accepted." });
+      try {
+        const bytes = await readImageBody(request, IMAGE_MAX_BYTES);
+        const saved = await imageStorage.put({ bytes, contentType });
+        return sendJson(response, 201, saved);
+      } catch (error) {
+        return sendJson(response, error.statusCode || 400, { error: error.message || "Image upload failed." });
+      }
+    }
+    const mediaMatch = pathname.match(/^\\/media\\/([^/]+)$/);
+    if (mediaMatch && request.method === "GET") {
+      const media = await imageStorage.get(mediaMatch[1]);
+      if (!media) return sendJson(response, 404, { error: "Image not found." });
+      response.writeHead(200, { "content-type": media.contentType, "content-length": media.bytes.length, "cache-control": "public, max-age=31536000, immutable", "x-content-type-options": "nosniff" });
+      return response.end(media.bytes);
+    }
     if (pathname === "/admin/login" && request.method === "GET") {
       response.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
       return response.end(loginPage());
