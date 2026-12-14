@@ -368,6 +368,9 @@ test("image uploads require an admin session and CSRF token, and media is served
   const cookie = login.headers.get("set-cookie")?.split(";")[0];
   assert.ok(cookie);
 
+  const anonymousUsage = await fetch(`${base}/admin/image-usage`);
+  assert.equal(anonymousUsage.status, 401);
+
   const missingCsrf = await fetch(`${base}/sdr/images`, {
     method: "POST",
     headers: { cookie, "content-type": "image/png" },
