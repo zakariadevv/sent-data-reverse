@@ -24,6 +24,7 @@ const sessions = new Map();
 const loginAttempts = new Map();
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_MAX_ATTEMPTS = 5;
+const LOGIN_MAX_TRACKED_ADDRESSES = 10_000;
 
 if (!adminToken || adminToken.length < 32) {
   throw new Error("Set SDR_ADMIN_TOKEN to a random secret of at least 32 characters.");
@@ -68,11 +69,24 @@ function getLoginAttemptState(request) {
   const key = loginRateLimitKey(request);
   const now = Date.now();
   let state = loginAttempts.get(key);
-  if (!state || state.resetAt <= now) {
+  if (state && state.resetAt <= now) {
+    loginAttempts.delete(key);
+    state = undefined;
+  }
+  if (!state && loginAttempts.size >= LOGIN_MAX_TRACKED_ADDRESSES) {
+    for (const [address, attempt] of loginAttempts) {
+      if (attempt.resetAt <= now) loginAttempts.delete(address);
+    }
+    if (loginAttempts.size >= LOGIN_MAX_TRACKED_ADDRESSES) {
+      const nextAvailableAt = Math.min(...[...loginAttempts.values()].map(attempt => attempt.resetAt));
+      return { key, state: null, resetAt: nextAvailableAt };
+    }
+  }
+  if (!state) {
     state = { count: 0, resetAt: now + LOGIN_WINDOW_MS };
     loginAttempts.set(key, state);
   }
-  return { key, state };
+  return { key, state, resetAt: state.resetAt };
 }
 function setSessionCookie(response, value, maxAge) {
   response.setHeader("set-cookie",
@@ -137,9 +151,9 @@ const server = createServer(async (request, response) => {
       return response.end(loginPage());
     }
     if (pathname === "/admin/login" && request.method === "POST") {
-      const { key, state } = getLoginAttemptState(request);
-      if (state.count >= LOGIN_MAX_ATTEMPTS) {
-        const retryAfter = Math.max(1, Math.ceil((state.resetAt - Date.now()) / 1000));
+      const { key, state, resetAt } = getLoginAttemptState(request);
+      if (!state || state.count >= LOGIN_MAX_ATTEMPTS) {
+        const retryAfter = Math.max(1, Math.ceil((resetAt - Date.now()) / 1000));
         response.setHeader("retry-after", String(retryAfter));
         response.writeHead(429, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
         return response.end(loginPage("Too many login attempts. Try again later."));
