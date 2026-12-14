@@ -30,6 +30,13 @@ class MapAdapter {
   constructor() { this.store = new Map(); }
   async get(key) { return this.store.has(key) ? structuredClone(this.store.get(key)) : undefined; }
   async set(key, value) { this.store.set(key, structuredClone(value)); }
+  async compareAndSet(key, expected, next) {
+    const exists = this.store.has(key);
+    if (expected === undefined ? exists : !exists ||
+        JSON.stringify(this.store.get(key)) !== JSON.stringify(expected)) return false;
+    this.store.set(key, structuredClone(next));
+    return true;
+  }
   async delete(key) { this.store.delete(key); }
 }
 
@@ -151,5 +158,34 @@ test("public SSE endpoint is read-only", async () => {
     const response = await fetch(base + "/sdr/public/events", { method: "POST" });
     assert.equal(response.status, 405);
     assert.equal(response.headers.get("allow"), "GET");
+  });
+});
+
+
+test("exposes raw stored overrides with explicit existence metadata", async () => {
+  await withServer(async (base) => {
+    const before = await request(base, "/sdr/stored-values");
+    assert.deepEqual((await before.json()).values, {
+      "site.title": { exists: false },
+      "site.enabled": { exists: false },
+      "site.links": { exists: false },
+      "site.settings": { exists: false }
+    });
+    await request(base, "/sdr/values/site.title", { method: "PUT", body: { value: "Stored" } });
+    const after = await request(base, "/sdr/stored-values");
+    assert.deepEqual((await after.json()).values["site.title"], { exists: true, value: "Stored" });
+  });
+});
+
+test("conditional HTTP updates reject stale values with HTTP 409", async () => {
+  await withServer(async (base) => {
+    await request(base, "/sdr/values/site.title", { method: "PUT", body: { value: "First" } });
+    const stale = await request(base, "/sdr/values/site.title", {
+      method: "PUT",
+      body: { value: "Stale write", expectedStoredValueExists: true, expectedStoredValue: "Hello" }
+    });
+    assert.equal(stale.status, 409);
+    assert.equal((await stale.json()).code, "SDR_CONFLICT");
+    assert.equal((await (await request(base, "/sdr/values/site.title")).json()).value, "First");
   });
 });
