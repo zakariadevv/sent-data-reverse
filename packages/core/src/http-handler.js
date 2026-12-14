@@ -155,6 +155,14 @@ export function createSdrHandler({ sdr, token, maxBodyBytes = DEFAULT_BODY_LIMIT
     if (pathname === "/sdr/values" && request.method === "GET") {
       return send(response, 200, { values: await sdr.values() });
     }
+    if (pathname === "/sdr/stored-values" && request.method === "GET") {
+      const stored = {};
+      for (const key of Object.keys(sdr.getSchema())) {
+        const value = await sdr.getStoredValue(key);
+        stored[key] = value === undefined ? { exists: false } : { exists: true, value };
+      }
+      return send(response, 200, { values: stored });
+    }
 
     const match = pathname.match(/^\/sdr\/values\/([^/]+)$/);
     if (!match) return send(response, 404, { error: "Not found" });
@@ -176,7 +184,18 @@ export function createSdrHandler({ sdr, token, maxBodyBytes = DEFAULT_BODY_LIMIT
             Array.isArray(body) || !Object.hasOwn(body, "value")) {
           return send(response, 400, { error: 'JSON body must contain a "value" property.' });
         }
-        const value = await sdr.setValue(key, body.value);
+        const conditional = Object.hasOwn(body, "expectedStoredValueExists");
+        if (conditional && typeof body.expectedStoredValueExists !== "boolean") {
+          return send(response, 400, { error: '"expectedStoredValueExists" must be a boolean.' });
+        }
+        if (conditional && body.expectedStoredValueExists && !Object.hasOwn(body, "expectedStoredValue")) {
+          return send(response, 400, { error: 'Conditional updates must include "expectedStoredValue" when it exists.' });
+        }
+        const value = conditional
+          ? await sdr.setValue(key, body.value, {
+              expectedStoredValue: body.expectedStoredValueExists ? body.expectedStoredValue : undefined
+            })
+          : await sdr.setValue(key, body.value);
         return send(response, 200, { key, value });
       }
       if (request.method === "DELETE") {
@@ -191,6 +210,10 @@ export function createSdrHandler({ sdr, token, maxBodyBytes = DEFAULT_BODY_LIMIT
       }
       if (error.statusCode === 400) return send(response, 400, { error: error.message });
       if (error.statusCode === 413) return send(response, 413, { error: error.message });
+      if (error.code === "SDR_CONFLICT") return send(response, 409, { error: error.message, code: error.code });
+      if (error.message?.includes("does not support atomic compareAndSet")) {
+        return send(response, 501, { error: error.message, code: "SDR_CONCURRENCY_UNSUPPORTED" });
+      }
       if (error instanceof TypeError || error instanceof RangeError) {
         return send(response, 400, { error: error.message });
       }
