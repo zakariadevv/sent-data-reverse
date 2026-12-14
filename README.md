@@ -70,7 +70,7 @@ await sdr.setValue("store.title", "Summer collection");
 console.log(await sdr.value("store.title"));
 ```
 
-The file adapter stores JSON values in safely encoded filenames, uses private file permissions, and atomically replaces individual files. It is intended for a persistent server filesystem. It does not provide cross-process notifications, multi-key transactions, distributed locking, or durability on ephemeral serverless filesystems. Back up the data directory using your host's normal backup process.
+The file adapter stores JSON values in safely encoded filenames, uses private file permissions, and atomically replaces individual files. Per-key exclusive lock directories coordinate ordinary writes/deletes and conditional compare-and-set/compare-and-delete operations across processes sharing the same local filesystem. If a process crashes while holding a lock, the adapter fails safely with `SDR_FILE_LOCK_TIMEOUT` after the configured `lockTimeoutMs` (default 10 seconds); inspect and remove the stale `.lock` directory only after confirming no writer is active. This is local-filesystem coordination, not distributed locking: do not rely on it across machines, network filesystems with uncertain locking semantics, or ephemeral serverless filesystems. It does not provide cross-process notifications or multi-key transactions. Back up the data directory using your host's normal backup process.
 
 ## Shared storage and pub/sub adapter
 
@@ -317,4 +317,4 @@ try {
 }
 ```
 
-The Redis storage adapter implements this operation atomically with a Redis Lua script. The local file adapter does not currently support cross-process compare-and-set, so it rejects conditional writes. Existing unconditional `setValue(key, value)` calls remain supported, but they retain last-write-wins behavior. The authenticated HTTP API exposes raw override metadata at `GET /sdr/stored-values`; the Admin SDK and same-origin bridge forward conditional updates, and the Admin UI reloads the latest state after an HTTP 409 conflict.
+The Redis storage adapter implements this operation atomically with a Redis Lua script. The local file adapter implements compare-and-set and compare-and-delete using per-key exclusive lock directories shared by processes on the same local filesystem. A crashed writer may leave a lock behind; after the lock timeout, operations fail safely and require an operator to verify and remove the stale lock. This is not a distributed lock and is not suitable for multi-machine or ephemeral serverless storage. Existing unconditional writes still use last-write-wins semantics when they are not issued with an expected stored value. The authenticated HTTP API exposes raw override metadata at `GET /sdr/stored-values`; the Admin SDK and same-origin bridge forward conditional updates, and the Admin UI reloads the latest state after an HTTP 409 conflict.
