@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { constants } from "node:fs";
+import { mkdir, open, readdir, rm, lstat, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 const FORMATS = {
@@ -37,8 +38,9 @@ export function createLocalImageStorageAdapter({
     for (const name of await readdir(root)) {
       if (!SAFE_ID.test(name)) continue;
       try {
-        const info = await stat(path.join(root, name));
-        if (!info.isFile()) continue;
+        const info = await lstat(path.join(root, name));
+        // Never count symlinks: storage usage must describe files owned by this adapter.
+        if (!info.isFile() || info.isSymbolicLink()) continue;
         count += 1;
         totalBytes += info.size;
       } catch (error) {
@@ -79,9 +81,18 @@ export function createLocalImageStorageAdapter({
         const extension = path.extname(id);
         const contentType = Object.entries(FORMATS).find(([, value]) => value.extension === extension)?.[0];
         if (!contentType) return undefined;
-        return { bytes: await readFile(path.join(root, id)), contentType };
+        // O_NOFOLLOW closes the lstat/read race and prevents a media ID from
+        // being redirected through a symlink to a file outside the storage root.
+        const handle = await open(path.join(root, id), constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+        try {
+          const info = await handle.stat();
+          if (!info.isFile()) return undefined;
+          return { bytes: await handle.readFile(), contentType };
+        } finally {
+          await handle.close();
+        }
       } catch (error) {
-        if (error.code === "ENOENT") return undefined;
+        if (error.code === "ENOENT" || error.code === "ELOOP") return undefined;
         throw error;
       }
     },
