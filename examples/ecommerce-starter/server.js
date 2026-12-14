@@ -31,7 +31,9 @@ function readPositiveSafeInteger(name, fallback) {
   return value;
 }
 const SESSION_TTL_MS = readPositiveSafeInteger("SDR_SESSION_TTL_MS", 8 * 60 * 60 * 1000);
-const IMAGE_MAX_BYTES = readPositiveSafeInteger("SDR_IMAGE_MAX_BYTES", 5 * 1024 * 1024);\nconst IMAGE_MAX_COUNT = readPositiveSafeInteger("SDR_IMAGE_MAX_COUNT", 1000);\nconst IMAGE_MAX_TOTAL_BYTES = readPositiveSafeInteger("SDR_IMAGE_MAX_TOTAL_BYTES", 500 * 1024 * 1024);
+const IMAGE_MAX_BYTES = readPositiveSafeInteger("SDR_IMAGE_MAX_BYTES", 5 * 1024 * 1024);
+const IMAGE_MAX_COUNT = readPositiveSafeInteger("SDR_IMAGE_MAX_COUNT", 1000);
+const IMAGE_MAX_TOTAL_BYTES = readPositiveSafeInteger("SDR_IMAGE_MAX_TOTAL_BYTES", 500 * 1024 * 1024);
 const SESSION_MAX_ACTIVE = readPositiveSafeInteger("SDR_SESSION_MAX_ACTIVE", 10_000);
 const sessions = new Map();
 const LOGIN_MAX_ATTEMPTS = 5;
