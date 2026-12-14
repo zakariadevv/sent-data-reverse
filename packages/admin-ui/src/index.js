@@ -211,18 +211,42 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
   }
 
   function read() {
+    if (rows.length > 100) throw new Error("The catalog cannot contain more than 100 products.");
+    const ids = new Set();
     return rows.map((row) => {
+      const id = row.id.value.trim();
+      if (!/^[a-z0-9-]{1,64}$/.test(id)) {
+        throw new Error("Product IDs must be 1-64 lowercase letters, numbers, or hyphens.");
+      }
+      if (ids.has(id)) throw new Error("Product IDs must be unique.");
+      ids.add(id);
+
+      const name = row.name.value.trim();
+      if (name.length < 1 || name.length > 100) {
+        throw new Error("Product names must be 1-100 characters.");
+      }
+      const description = row.description.value;
+      if (description.length > 500) {
+        throw new Error("Product descriptions must be at most 500 characters.");
+      }
+
       const priceText = row.price.value.trim();
       const price = Number(priceText);
-      if (!priceText || !Number.isFinite(price)) throw new Error("Enter a valid price for every product.");
-      const product = {
-        id: row.id.value.trim(),
-        name: row.name.value.trim(),
-        description: row.description.value,
-        price
-      };
+      if (!priceText || !Number.isFinite(price) || price < 0 || price > 1000000) {
+        throw new Error("Product prices must be between 0 and 1,000,000.");
+      }
+
+      const product = { id, name, description, price };
       const imageUrl = row.imageUrl.value.trim();
-      if (imageUrl) product.imageUrl = imageUrl;
+      if (imageUrl.length > 2048) {
+        throw new Error("Product image URLs must be at most 2,048 characters.");
+      }
+      if (imageUrl) {
+        if (!isSafeProductImageUrl(imageUrl)) {
+          throw new Error("Product image URLs must use HTTPS or a valid local media path.");
+        }
+        product.imageUrl = imageUrl;
+      }
       return product;
     });
   }
