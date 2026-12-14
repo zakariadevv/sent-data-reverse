@@ -8,7 +8,8 @@
     body{font:16px/1.5 system-ui,sans-serif;max-width:900px;margin:3rem auto;padding:0 1rem;color:#20242a}
     header{padding:2rem 0;border-bottom:1px solid #ddd}#announcement{padding:1rem;background:#f3f5f7}
     #products{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1rem}
-    article{border:1px solid #ddd;border-radius:12px;padding:1rem}small{color:#555}
+    article{border:1px solid #ddd;border-radius:12px;padding:1rem}
+    article img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px;margin-bottom:1rem}small{color:#555}
   </style>
 </head>
 <body>
@@ -36,6 +37,14 @@
       for (const product of catalog) {
         const card = document.createElement("article");
         const name = document.createElement("h3");
+        if (product.imageUrl) {
+          const image = document.createElement("img");
+          image.src = product.imageUrl;
+          image.alt = product.name;
+          image.loading = "lazy";
+          image.referrerPolicy = "no-referrer";
+          card.append(image);
+        }
         const description = document.createElement("p");
         const price = document.createElement("strong");
         name.textContent = product.name;
