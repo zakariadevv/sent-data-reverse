@@ -68,7 +68,7 @@ function createProductListEditor(document, initialValue, uploadImage) {
             ? `Preview of ${controls.name.value.trim()}`
             : "Product image preview";
         } else {
-          imagePreview.removeAttribute("src");
+          imagePreview.src = "";
         }
       }
       controls.imageUrl.addEventListener("input", updateImagePreview);
