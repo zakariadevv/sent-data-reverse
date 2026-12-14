@@ -285,3 +285,63 @@ test("groups related settings and places ungrouped fields under General", async 
   assert.equal(walk(groups[1], (node) => node.className === "sdr-admin-field").length, 1);
   dashboard.destroy();
 });
+
+
+test("renders select options and saves only a declared option", async () => {
+  const root = fakeRoot();
+  const calls = [];
+  const fetchImpl = async (url, options = {}) => {
+    calls.push({ url, options });
+    if (url.endsWith("/schema")) return { ok: true, status: 200, json: async () => ({
+      schema: { "store.region": { type: "select", label: "Region", options: ["MA", "FR", "US"], default: "MA" } }
+    }) };
+    if (url.endsWith("/stored-values")) return { ok: true, status: 200, json: async () => ({
+      values: { "store.region": { exists: true, value: "MA" } }
+    }) };
+    if (url.endsWith("/values") && !options.method) return { ok: true, status: 200, json: async () => ({
+      values: { "store.region": "MA" }
+    }) };
+    if (options.method === "PUT") return { ok: true, status: 200, json: async () => ({
+      value: JSON.parse(options.body).value
+    }) };
+    throw new Error("Unexpected request");
+  };
+  const dashboard = mountSdrAdminUI({ root, fetchImpl });
+  await dashboard.ready;
+  const select = walk(root, (node) => node.tagName === "select")[0];
+  assert.equal(select.value, "MA");
+  assert.deepEqual(select.children.map((option) => option.value), ["MA", "FR", "US"]);
+  select.value = "FR";
+  await walk(root, (node) => node.tagName === "button")[0].listeners.click();
+  assert.deepEqual(JSON.parse(calls.at(-1).options.body), {
+    value: "FR", expectedStoredValueExists: true, expectedStoredValue: "MA"
+  });
+  select.value = "NOT-ALLOWED";
+  await walk(root, (node) => node.tagName === "button")[0].listeners.click();
+  assert.equal(calls.at(-1).options.method, "PUT");
+  assert.match(
+    walk(root, (node) => node.tagName === "p" && node.getAttribute("role") === "status")[0].textContent,
+    /available options/i
+  );
+  dashboard.destroy();
+});
+
+
+test("rejects select fields without valid option metadata", async () => {
+  const root = fakeRoot();
+  const fetchImpl = async (url) => {
+    const payload = url.endsWith("/schema")
+      ? { schema: { "store.region": { type: "select", options: [] } } }
+      : url.endsWith("/stored-values")
+        ? { values: { "store.region": { exists: false } } }
+        : { values: { "store.region": "MA" } };
+    return { ok: true, status: 200, json: async () => payload };
+  };
+  const dashboard = mountSdrAdminUI({ root, fetchImpl });
+  await dashboard.ready;
+  assert.match(
+    walk(root, (node) => node.tagName === "p" && node.getAttribute("role") === "status")[0].textContent,
+    /non-empty string options array/i
+  );
+  dashboard.destroy();
+});
