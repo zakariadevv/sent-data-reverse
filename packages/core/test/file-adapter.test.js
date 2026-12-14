@@ -61,3 +61,61 @@ test("reports malformed stored JSON with a useful error", async () => {
 test("requires a configured storage directory", () => {
   assert.throws(() => createFileAdapter({}), /non-empty path/);
 });
+
+
+test("atomically accepts only one competing compare-and-set", async () => {
+  await withDirectory(async (directory) => {
+    const first = createFileAdapter({ directory });
+    const second = createFileAdapter({ directory });
+    await first.set("store.title", "Original");
+
+    const results = await Promise.all([
+      first.compareAndSet("store.title", "Original", "First"),
+      second.compareAndSet("store.title", "Original", "Second")
+    ]);
+
+    assert.equal(results.filter(Boolean).length, 1);
+    assert.ok(["First", "Second"].includes(await first.get("store.title")));
+  });
+});
+
+test("compare-and-set and compare-and-delete distinguish missing overrides", async () => {
+  await withDirectory(async (directory) => {
+    const adapter = createFileAdapter({ directory });
+    assert.equal(await adapter.compareAndSet("store.title", undefined, "Created"), true);
+    assert.equal(await adapter.compareAndSet("store.title", undefined, "Wrong"), false);
+    assert.equal(await adapter.compareAndDelete("store.title", "Wrong"), false);
+    assert.equal(await adapter.compareAndDelete("store.title", "Created"), true);
+    assert.equal(await adapter.get("store.title"), undefined);
+    assert.equal(await adapter.compareAndDelete("store.title", undefined), true);
+  });
+});
+
+test("ordinary writes and deletes share the same lock as conditional operations", async () => {
+  await withDirectory(async (directory) => {
+    const first = createFileAdapter({ directory });
+    const second = createFileAdapter({ directory });
+    await first.set("store.title", "Before");
+
+    const results = await Promise.all([
+      first.compareAndSet("store.title", "Before", "Conditional"),
+      second.set("store.title", "Unconditional")
+    ]);
+    assert.equal(results[0], true);
+    assert.ok(["Conditional", "Unconditional"].includes(await first.get("store.title")));
+  });
+});
+
+test("fails safely when a lock remains beyond the configured timeout", async () => {
+  await withDirectory(async (directory) => {
+    const adapter = createFileAdapter({ directory, lockTimeoutMs: 20 });
+    await adapter.set("store.title", "Before");
+    const lockPath = path.join(directory, "c3RvcmUudGl0bGU.json.lock");
+    const { mkdir } = await import("node:fs/promises");
+    await mkdir(lockPath);
+    await assert.rejects(
+      adapter.compareAndSet("store.title", "Before", "After"),
+      { code: "SDR_FILE_LOCK_TIMEOUT" }
+    );
+  });
+});
