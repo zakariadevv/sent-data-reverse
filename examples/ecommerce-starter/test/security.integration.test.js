@@ -14,7 +14,7 @@ async function reservePort() {
   return port;
 }
 
-async function startStarter(t) {
+async function startStarter(t, options = {}) {
   const port = await reservePort();
   const dataDirectory = await mkdtemp(join(tmpdir(), "sdr-starter-test-"));
   const password = "test-demo-password-that-is-long-enough";
@@ -27,7 +27,9 @@ async function startStarter(t) {
       SDR_DEMO_PASSWORD: password,
       SDR_SESSION_SECRET: "b".repeat(64),
       SDR_DATA_DIR: dataDirectory,
-      NODE_ENV: "test"
+      NODE_ENV: "test",
+      ...(options.sessionMaxActive ? { SDR_SESSION_MAX_ACTIVE: String(options.sessionMaxActive) } : {}),
+      ...(options.sessionTtlMs ? { SDR_SESSION_TTL_MS: String(options.sessionTtlMs) } : {})
     },
     stdio: ["ignore", "pipe", "pipe"]
   });
@@ -277,4 +279,64 @@ test("demo admin login rate-limits repeated failed attempts by remote address", 
   });
   assert.equal(limited.status, 429);
   assert.ok(Number(limited.headers.get("retry-after")) > 0);
+});
+
+test("demo admin session capacity is enforced and logout releases a slot", async t => {
+  const { base, password } = await startStarter(t, { sessionMaxActive: 1 });
+
+  async function login() {
+    return fetch(`${base}/admin/login`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ password }),
+      redirect: "manual"
+    });
+  }
+
+  const firstLogin = await login();
+  assert.equal(firstLogin.status, 303);
+  const cookie = firstLogin.headers.get("set-cookie")?.split(";")[0];
+  assert.ok(cookie);
+  const csrfResponse = await fetch(`${base}/admin/csrf`, { headers: { cookie } });
+  assert.equal(csrfResponse.status, 200);
+  const { csrfToken } = await csrfResponse.json();
+
+  const blockedLogin = await login();
+  assert.equal(blockedLogin.status, 503);
+  assert.ok(Number(blockedLogin.headers.get("retry-after")) > 0);
+
+  const logout = await fetch(`${base}/admin/logout`, {
+    method: "POST",
+    headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ csrfToken }),
+    redirect: "manual"
+  });
+  assert.equal(logout.status, 303);
+
+  const loginAfterLogout = await login();
+  assert.equal(loginAfterLogout.status, 303);
+});
+
+test("expired demo sessions are purged before checking session capacity", async t => {
+  const { base, password } = await startStarter(t, {
+    sessionMaxActive: 1,
+    sessionTtlMs: 500
+  });
+
+  async function login() {
+    return fetch(`${base}/admin/login`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ password }),
+      redirect: "manual"
+    });
+  }
+
+  const firstLogin = await login();
+  assert.equal(firstLogin.status, 303);
+  await new Promise(resolve => setTimeout(resolve, 650));
+
+  const secondLogin = await login();
+  assert.equal(secondLogin.status, 303);
+  assert.ok(secondLogin.headers.get("set-cookie"));
 });
