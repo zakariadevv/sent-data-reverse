@@ -72,6 +72,23 @@ test("serializes concurrent uploads so quotas cannot be exceeded in one process"
 });
 
 
+test("serializes deletion with uploads so freed quota is immediately reusable", async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), "sdr-image-delete-race-"));
+  try {
+    const storage = createLocalImageStorageAdapter({ directory, maxImages: 1, maxTotalBytes: 12 });
+    const first = await storage.put({ bytes: png, contentType: "image/png" });
+    const [deleted, replacement] = await Promise.all([
+      storage.delete(first.id),
+      storage.put({ bytes: png, contentType: "image/png" })
+    ]);
+    assert.equal(deleted, true);
+    assert.notEqual(replacement.id, first.id);
+    assert.deepEqual(await storage.usage(), { count: 1, totalBytes: png.length });
+    assert.equal(await storage.get(first.id), undefined);
+    assert.deepEqual(await storage.get(replacement.id), { bytes: png, contentType: "image/png" });
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
 test("does not expose or count symlinks placed in the image directory", async () => {
   const directory = await mkdtemp(path.join(tmpdir(), "sdr-image-symlink-"));
   const outside = path.join(directory, "..", "sdr-outside-" + process.pid + ".png");

@@ -111,8 +111,10 @@ export function createLocalImageStorageAdapter({
     },
     async delete(id) {
       if (typeof id !== "string" || !SAFE_ID.test(id)) return false;
-      try { await rm(path.join(root, id)); return true; }
-      catch (error) { if (error.code === "ENOENT") return false; throw error; }
+      return withWriteLock(async () => {
+        try { await rm(path.join(root, id)); return true; }
+        catch (error) { if (error.code === "ENOENT") return false; throw error; }
+      });
     }
   });
 }
