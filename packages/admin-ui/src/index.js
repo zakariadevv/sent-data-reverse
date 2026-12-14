@@ -110,7 +110,18 @@ export function mountSdrAdminUI({
     const list = element(document, "div", { className: "sdr-admin-fields" });
 
     controls.clear();
+    const groups = new Map();
     for (const [key, definition] of Object.entries(schema)) {
+      const groupName = typeof definition.group === "string" && definition.group.trim()
+        ? definition.group.trim()
+        : "General";
+      let group = groups.get(groupName);
+      if (!group) {
+        group = element(document, "section", { className: "sdr-admin-group" });
+        group.append(element(document, "h2", { className: "sdr-admin-group-title" }, groupName));
+        groups.set(groupName, group);
+        list.append(group);
+      }
       const section = element(document, "section", { className: "sdr-admin-field" });
       const label = element(document, "label", { className: "sdr-admin-label" }, definition.label || key);
       const fieldKey = element(document, "small", { className: "sdr-admin-key" }, key);
@@ -209,7 +220,7 @@ export function mountSdrAdminUI({
         section.append(element(document, "p", { className: "sdr-admin-help" }, definition.description));
       }
       section.append(actions);
-      list.append(section);
+      group.append(section);
       controls.set(key, control);
     }
     root.replaceChildren(heading, description, status, list);
