@@ -182,7 +182,7 @@ const server = createServer(async (request, response) => {
         return sendJson(response, error.statusCode || 400, { error: error.message || "Image upload failed." });
       }
     }
-    const mediaMatch = pathname.match(/^\\/media\\/([^/]+)$/);
+    const mediaMatch = pathname.match(/^[/]media[/]([^/]+)$/);
     if (mediaMatch && request.method === "GET") {
       const media = await imageStorage.get(mediaMatch[1]);
       if (!media) return sendJson(response, 404, { error: "Image not found." });
