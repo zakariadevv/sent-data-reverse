@@ -19,8 +19,17 @@ const adminPassword = process.env.SDR_DEMO_PASSWORD;
 const sessionSecret = process.env.SDR_SESSION_SECRET;
 const dataDirectory = process.env.SDR_DATA_DIR || join(here, "var", "sdr-data");
 const isProduction = process.env.NODE_ENV === "production";
-const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
-const SESSION_MAX_ACTIVE = 10_000;
+function readPositiveSafeInteger(name, fallback) {
+  const raw = process.env[name];
+  if (raw === undefined || raw === "") return fallback;
+  const value = Number(raw);
+  if (!Number.isSafeInteger(value) || value < 1) {
+    throw new Error(`${name} must be a positive safe integer.`);
+  }
+  return value;
+}
+const SESSION_TTL_MS = readPositiveSafeInteger("SDR_SESSION_TTL_MS", 8 * 60 * 60 * 1000);
+const SESSION_MAX_ACTIVE = readPositiveSafeInteger("SDR_SESSION_MAX_ACTIVE", 10_000);
 const sessions = new Map();
 const loginAttempts = new Map();
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
@@ -184,7 +193,7 @@ const server = createServer(async (request, response) => {
       const id = randomBytes(32).toString("base64url");
       const csrfToken = randomBytes(32).toString("base64url");
       sessions.set(id, { csrfToken, expiresAt: Date.now() + SESSION_TTL_MS });
-      setSessionCookie(response, `${id}.${signSession(id)}`, SESSION_TTL_MS / 1000);
+      setSessionCookie(response, `${id}.${signSession(id)}`, Math.ceil(SESSION_TTL_MS / 1000));
       response.writeHead(303, { location: "/admin", "cache-control": "no-store" });
       return response.end();
     }
