@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createLocalImageStorageAdapter } from "../image-storage.js";
@@ -88,4 +88,15 @@ test("does not expose or count symlinks placed in the image directory", async ()
     await rm(directory, { recursive: true, force: true });
     await rm(outside, { force: true });
   }
+});
+
+test("publishes complete images atomically and cleans temporary files", async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), "sdr-image-atomic-"));
+  try {
+    const storage = createLocalImageStorageAdapter({ directory });
+    const saved = await storage.put({ bytes: png, contentType: "image/png" });
+    assert.deepEqual(await readdir(directory), [saved.id]);
+    assert.deepEqual(await storage.get(saved.id), { bytes: png, contentType: "image/png" });
+    assert.deepEqual(await storage.usage(), { count: 1, totalBytes: png.length });
+  } finally { await rm(directory, { recursive: true, force: true }); }
 });
