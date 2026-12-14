@@ -17,6 +17,14 @@
   font-weight: 600;
 }
 .sdr-admin-field input:not([type="checkbox"]),
+.sdr-admin-field input[type="url"] {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid #9ca3af;
+  border-radius: 0.4rem;
+  font: inherit;
+}
 .sdr-admin-field textarea {
   box-sizing: border-box;
   width: 100%;
