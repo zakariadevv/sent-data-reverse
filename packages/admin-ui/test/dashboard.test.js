@@ -370,13 +370,14 @@ test("edits product catalog with structured fields instead of JSON", async () =>
   const dashboard = mountSdrAdminUI({ root, fetchImpl });
   await dashboard.ready;
   const productInputs = walk(root, (node) => node.tagName === "input");
-  assert.equal(productInputs.length, 4);
+  assert.equal(productInputs.length, 5);
   productInputs[1].value = "Updated mug";
   productInputs[3].value = "15.5";
+  productInputs[4].value = "https://cdn.example.com/mug.jpg";
   const buttons = walk(root, (node) => node.tagName === "button");
   await buttons.find((button) => button.textContent === "Save").listeners.click();
   const saved = JSON.parse(calls.at(-1).options.body).value;
-  assert.deepEqual(saved, [{ id: "mug", name: "Updated mug", description: "Coffee mug", price: 15.5 }]);
+  assert.deepEqual(saved, [{ id: "mug", name: "Updated mug", description: "Coffee mug", price: 15.5, imageUrl: "https://cdn.example.com/mug.jpg" }]);
   dashboard.destroy();
 });
 
@@ -396,9 +397,9 @@ test("adds and removes products in the structured catalog editor", async () => {
   await dashboard.ready;
   let buttons = walk(root, (node) => node.tagName === "button");
   await buttons.find((button) => button.textContent === "Add product").listeners.click();
-  assert.equal(walk(root, (node) => node.tagName === "input").length, 8);
+  assert.equal(walk(root, (node) => node.tagName === "input").length, 10);
   buttons = walk(root, (node) => node.tagName === "button");
   await buttons.find((button) => button.textContent === "Remove product").listeners.click();
-  assert.equal(walk(root, (node) => node.tagName === "input").length, 4);
+  assert.equal(walk(root, (node) => node.tagName === "input").length, 5);
   dashboard.destroy();
 });
