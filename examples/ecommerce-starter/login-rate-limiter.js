@@ -1,0 +1,57 @@
+export function createLoginRateLimiter({
+  windowMs,
+  maxAttempts,
+  maxTrackedAddresses,
+  now = Date.now
+}) {
+  for (const [name, value] of Object.entries({ windowMs, maxAttempts, maxTrackedAddresses })) {
+    if (!Number.isSafeInteger(value) || value < 1) {
+      throw new TypeError(`${name} must be a positive safe integer.`);
+    }
+  }
+  if (typeof now !== "function") throw new TypeError("now must be a function.");
+
+  const attempts = new Map();
+
+  function getState(key) {
+    if (typeof key !== "string" || key.length === 0) {
+      throw new TypeError("key must be a non-empty string.");
+    }
+    const currentTime = now();
+    let state = attempts.get(key);
+    if (state && state.resetAt <= currentTime) {
+      attempts.delete(key);
+      state = undefined;
+    }
+    if (!state && attempts.size >= maxTrackedAddresses) {
+      for (const [address, attempt] of attempts) {
+        if (attempt.resetAt <= currentTime) attempts.delete(address);
+      }
+      if (attempts.size >= maxTrackedAddresses) {
+        let nextAvailableAt = Infinity;
+        for (const attempt of attempts.values()) {
+          nextAvailableAt = Math.min(nextAvailableAt, attempt.resetAt);
+        }
+        return { key, state: null, resetAt: nextAvailableAt };
+      }
+    }
+    if (!state) {
+      state = { count: 0, resetAt: currentTime + windowMs };
+      attempts.set(key, state);
+    }
+    return { key, state, resetAt: state.resetAt };
+  }
+
+  function recordFailure(state) {
+    if (!state || !Number.isSafeInteger(state.count) || state.count >= maxAttempts) {
+      throw new TypeError("A valid active attempt state is required.");
+    }
+    state.count += 1;
+  }
+
+  function clear(key) {
+    attempts.delete(key);
+  }
+
+  return Object.freeze({ getState, recordFailure, clear });
+}
