@@ -582,7 +582,7 @@ test("admin can export and restore a validated store backup with session and CSR
 
   const exportResponse = await fetch(`${base}/admin/backup`, { headers: { cookie } });
   assert.equal(exportResponse.status, 200);
-  assert.match(exportResponse.headers.get("content-disposition") || "", /sdr-store-backup\\.json/);
+  assert.equal(exportResponse.headers.get("content-disposition"), 'attachment; filename="sdr-store-backup.json"');
   assert.equal(exportResponse.headers.get("cache-control"), "no-store");
   assert.equal(exportResponse.headers.get("x-content-type-options"), "nosniff");
   const exportedText = await exportResponse.text();
