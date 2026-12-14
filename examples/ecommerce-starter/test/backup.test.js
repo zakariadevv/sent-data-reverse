@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createSdr } from "@sdr/core";
-import { createStoreBackup, restoreStoreBackup } from "../backup.js";
+import { createStoreBackup, serializeStoreBackup, restoreStoreBackup } from "../backup.js";
 
 const schema = {
   "store.name": { type: "string", default: "Demo", maxLength: 30 },
@@ -197,4 +197,22 @@ test("normalizes immutable schema validator errors as safe client errors", async
       error.message === "Value rejected by custom validator." &&
       error.cause instanceof Error
   );
+});
+
+
+test("serializes downloadable backups within the same byte limit used by restore", async () => {
+  const sdr = makeSdr();
+  const serialized = await serializeStoreBackup({ sdr, maxBytes: 4096 });
+  assert.deepEqual(JSON.parse(serialized), await createStoreBackup({ sdr }));
+  await assert.rejects(
+    serializeStoreBackup({ sdr, maxBytes: 16 }),
+    error => error.statusCode === 413 && /1 MiB download limit/.test(error.message)
+  );
+});
+
+test("rejects invalid backup download size limits", async () => {
+  const sdr = makeSdr();
+  for (const maxBytes of [0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
+    await assert.rejects(serializeStoreBackup({ sdr, maxBytes }), TypeError);
+  }
 });

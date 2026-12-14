@@ -2,6 +2,7 @@ import { createSdr } from "@sdr/core";
 
 export const BACKUP_FORMAT = "sdr-store-backup";
 export const BACKUP_VERSION = 1;
+export const BACKUP_MAX_BYTES = 1024 * 1024;
 
 function invalidBackup(message) {
   const error = new TypeError(message);
@@ -86,4 +87,19 @@ export async function restoreStoreBackup({ sdr, schema, backup }) {
     throw error;
   }
   return Object.freeze({ restoredKeys: keys });
+}
+
+
+export async function serializeStoreBackup({ sdr, now, maxBytes = BACKUP_MAX_BYTES }) {
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) {
+    throw new TypeError("maxBytes must be a positive safe integer.");
+  }
+  const backup = await createStoreBackup({ sdr, ...(now ? { now } : {}) });
+  const serialized = JSON.stringify(backup, null, 2);
+  if (Buffer.byteLength(serialized, "utf8") > maxBytes) {
+    const error = new RangeError("Backup exceeds the 1 MiB download limit.");
+    error.statusCode = 413;
+    throw error;
+  }
+  return serialized;
 }

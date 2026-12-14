@@ -6,7 +6,7 @@ import {
   createHmac, randomBytes, timingSafeEqual
 } from "node:crypto";
 import { createSdr } from "@sdr/core";
-import { createStoreBackup, restoreStoreBackup } from "./backup.js";
+import { serializeStoreBackup, restoreStoreBackup } from "./backup.js";
 import { createFileAdapter } from "@sdr/core/file-adapter";
 import { createSdrHandler } from "@sdr/core/http-handler";
 import { createSdrAdmin } from "@sdr/admin";
@@ -292,14 +292,23 @@ const server = createServer(async (request, response) => {
     }
     if (pathname === "/admin/backup" && request.method === "GET") {
       if (request.session?.user?.canManageStore !== true) return sendJson(response, 401, { error: "Unauthorized" });
-      const backup = await createStoreBackup({ sdr });
+      let serialized;
+      try {
+        serialized = await serializeStoreBackup({ sdr });
+      } catch (error) {
+        return sendJson(response, error.statusCode || 500, {
+          error: error.statusCode === 413
+            ? "Store backup exceeds the 1 MiB download limit."
+            : "Store backup could not be generated."
+        });
+      }
       response.writeHead(200, {
         "content-type": "application/json; charset=utf-8",
         "content-disposition": 'attachment; filename="sdr-store-backup.json"',
         "cache-control": "no-store",
         "x-content-type-options": "nosniff"
       });
-      return response.end(JSON.stringify(backup, null, 2));
+      return response.end(serialized);
     }
     if (pathname === "/admin/restore" && request.method === "POST") {
       if (request.session?.user?.canManageStore !== true) return sendJson(response, 401, { error: "Unauthorized" });
