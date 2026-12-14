@@ -160,3 +160,63 @@ test("reloads the latest value after a concurrent reset conflict", async () => {
   assert.match(walk(root, (node) => node.tagName === "p" && node.getAttribute("role") === "status")[0].textContent, /changed elsewhere/i);
   dashboard.destroy();
 });
+
+
+test("two independent admin dashboards cannot overwrite each other's stale edits", async () => {
+  let storedValue = "Original";
+  const schema = { "site.title": { type: "string", default: "Default" } };
+
+  const makeFetch = () => async (url, options = {}) => {
+    if (url.endsWith("/schema")) {
+      return { ok: true, status: 200, json: async () => ({ schema }) };
+    }
+    if (url.endsWith("/stored-values")) {
+      return { ok: true, status: 200, json: async () => ({
+        values: { "site.title": { exists: true, value: storedValue } }
+      }) };
+    }
+    if (url.endsWith("/values") && !options.method) {
+      return { ok: true, status: 200, json: async () => ({
+        values: { "site.title": storedValue }
+      }) };
+    }
+    if (options.method === "PUT") {
+      const body = JSON.parse(options.body);
+      if (body.expectedStoredValueExists !== true || body.expectedStoredValue !== storedValue) {
+        return { ok: false, status: 409, json: async () => ({
+          error: "Concurrent modification detected.", code: "SDR_CONFLICT"
+        }) };
+      }
+      storedValue = body.value;
+      return { ok: true, status: 200, json: async () => ({ value: storedValue }) };
+    }
+    throw new Error("Unexpected request: " + url);
+  };
+
+  const firstRoot = fakeRoot();
+  const secondRoot = fakeRoot();
+  const first = mountSdrAdminUI({ root: firstRoot, fetchImpl: makeFetch() });
+  const second = mountSdrAdminUI({ root: secondRoot, fetchImpl: makeFetch() });
+  await Promise.all([first.ready, second.ready]);
+
+  const firstInput = walk(firstRoot, (node) => node.tagName === "input")[0];
+  const secondInput = walk(secondRoot, (node) => node.tagName === "input")[0];
+  firstInput.value = "Saved by dashboard one";
+  secondInput.value = "Stale edit from dashboard two";
+
+  const firstSave = walk(firstRoot, (node) => node.tagName === "button")[0];
+  const secondSave = walk(secondRoot, (node) => node.tagName === "button")[0];
+  await firstSave.listeners.click();
+  assert.equal(storedValue, "Saved by dashboard one");
+
+  await secondSave.listeners.click();
+  assert.equal(storedValue, "Saved by dashboard one");
+  assert.equal(walk(secondRoot, (node) => node.tagName === "input")[0].value, "Saved by dashboard one");
+  assert.match(
+    walk(secondRoot, (node) => node.tagName === "p" && node.getAttribute("role") === "status")[0].textContent,
+    /changed elsewhere/i
+  );
+
+  first.destroy();
+  second.destroy();
+});
