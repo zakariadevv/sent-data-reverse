@@ -363,11 +363,20 @@ const server = createServer(async (request, response) => {
         .map(product => product.imageUrl));
       const usedImages = images.filter(image => assignedUrls.has(image.url)).length;
       const productAssignments = catalog.filter(product => localImageUrls.has(product.imageUrl)).length;
+      const externalImageAssignments = catalog.filter(product =>
+        typeof product.imageUrl === "string" && product.imageUrl.length > 0 && !localImageUrls.has(product.imageUrl)
+      ).length;
+      const productsWithImages = catalog.filter(product =>
+        typeof product.imageUrl === "string" && product.imageUrl.length > 0
+      ).length;
       return sendJson(response, 200, {
         ...usage,
         usedImages,
         unusedImages: images.length - usedImages,
         productAssignments,
+        externalImageAssignments,
+        productsWithImages,
+        productsWithoutImages: catalog.length - productsWithImages,
         maxImages: IMAGE_MAX_COUNT,
         maxTotalBytes: IMAGE_MAX_TOTAL_BYTES,
         maxBytesPerImage: IMAGE_MAX_BYTES

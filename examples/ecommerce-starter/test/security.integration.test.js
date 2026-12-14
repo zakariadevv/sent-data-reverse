@@ -410,7 +410,10 @@ test("image uploads require an admin session and CSRF token, and media is served
     maxBytesPerImage: 16,
     usedImages: 0,
     unusedImages: 0,
-    productAssignments: 0
+    productAssignments: 0,
+    externalImageAssignments: 0,
+    productsWithImages: 0,
+    productsWithoutImages: 2
   });
 
   const uploaded = await fetch(`${base}/sdr/images`, {
@@ -443,7 +446,10 @@ test("image uploads require an admin session and CSRF token, and media is served
     maxBytesPerImage: 16,
     usedImages: 0,
     unusedImages: 1,
-    productAssignments: 0
+    productAssignments: 0,
+    externalImageAssignments: 0,
+    productsWithImages: 0,
+    productsWithoutImages: 2
   });
 
   const media = await fetch(new URL(result.url, base));
@@ -498,7 +504,10 @@ test("image uploads require an admin session and CSRF token, and media is served
     maxBytesPerImage: 16,
     usedImages: 1,
     unusedImages: 0,
-    productAssignments: 1
+    productAssignments: 1,
+    externalImageAssignments: 1,
+    productsWithImages: 2,
+    productsWithoutImages: 0
   });
 
   assert.equal(blockedDelete.status, 409);
