@@ -130,6 +130,6 @@ test("reloads the latest value after a concurrent-edit conflict", async () => {
   input = walk(root, (node) => node.tagName === "input")[0];
   assert.equal(input.value, "Changed by another editor");
   assert.equal(putCount, 1);
-  assert.match(walk(root, (node) => node.tagName === "p")[0].textContent, /changed elsewhere/i);
+  assert.match(walk(root, (node) => node.tagName === "p" && node.getAttribute("role") === "status")[0].textContent, /changed elsewhere/i);
   dashboard.destroy();
 });
