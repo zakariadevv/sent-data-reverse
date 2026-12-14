@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 const FORMATS = {
@@ -15,9 +15,11 @@ const SAFE_ID = /^[0-9a-f-]{36}\.(?:jpg|png|gif|webp)$/i;
  * Production deployments can provide the same put/get/delete contract using
  * object storage without changing SDR's value or publishing adapters.
  */
-export function createLocalImageStorageAdapter({ directory, maxBytes = 5 * 1024 * 1024 }) {
+export function createLocalImageStorageAdapter({ directory, maxBytes = 5 * 1024 * 1024, maxImages = 1000, maxTotalBytes = 500 * 1024 * 1024 }) {
   if (typeof directory !== "string" || !directory.trim()) throw new TypeError("directory must be a non-empty path.");
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) throw new TypeError("maxBytes must be a positive safe integer.");
+  if (!Number.isSafeInteger(maxImages) || maxImages < 1) throw new TypeError("maxImages must be a positive safe integer.");
+  if (!Number.isSafeInteger(maxTotalBytes) || maxTotalBytes < 1) throw new TypeError("maxTotalBytes must be a positive safe integer.");
   const root = path.resolve(directory);
   let ready;
   const ensureDirectory = () => (ready ??= mkdir(root, { recursive: true, mode: 0o700 }));
@@ -45,7 +47,7 @@ export function createLocalImageStorageAdapter({ directory, maxBytes = 5 * 1024 
         throw error;
       }
     },
-    async delete(id) {
+    async usage() { await ensureDirectory(); return Object.freeze(await usage()); },\n    async delete(id) {
       if (typeof id !== "string" || !SAFE_ID.test(id)) return false;
       try { await rm(path.join(root, id)); return true; }
       catch (error) { if (error.code === "ENOENT") return false; throw error; }
