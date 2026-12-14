@@ -39,3 +39,34 @@ test("rejects unsafe image storage configuration and identifiers", async () => {
     assert.equal(await storage.delete("../secret.png"), false);
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
+
+
+test("enforces image count and aggregate storage quotas without partial writes", async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), "sdr-image-quota-"));
+  try {
+    const storage = createLocalImageStorageAdapter({ directory, maxBytes: 16, maxImages: 2, maxTotalBytes: 24 });
+    const first = await storage.put({ bytes: png, contentType: "image/png" });
+    assert.deepEqual(await storage.usage(), { count: 1, totalBytes: png.length });
+    await storage.put({ bytes: png, contentType: "image/png" });
+    await assert.rejects(storage.put({ bytes: png, contentType: "image/png" }), error => error.statusCode === 507);
+    assert.deepEqual(await storage.usage(), { count: 2, totalBytes: 24 });
+    await storage.delete(first.id);
+    assert.deepEqual(await storage.usage(), { count: 1, totalBytes: 12 });
+    await storage.put({ bytes: png, contentType: "image/png" });
+    assert.deepEqual(await storage.usage(), { count: 2, totalBytes: 24 });
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+test("serializes concurrent uploads so quotas cannot be exceeded in one process", async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), "sdr-image-race-"));
+  try {
+    const storage = createLocalImageStorageAdapter({ directory, maxImages: 1, maxTotalBytes: 24 });
+    const results = await Promise.allSettled([
+      storage.put({ bytes: png, contentType: "image/png" }),
+      storage.put({ bytes: png, contentType: "image/png" })
+    ]);
+    assert.equal(results.filter(result => result.status === "fulfilled").length, 1);
+    assert.equal(results.filter(result => result.status === "rejected" && result.reason.statusCode === 507).length, 1);
+    assert.deepEqual(await storage.usage(), { count: 1, totalBytes: 12 });
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
