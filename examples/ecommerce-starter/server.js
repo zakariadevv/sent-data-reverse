@@ -32,6 +32,7 @@ function readPositiveSafeInteger(name, fallback) {
 const SESSION_TTL_MS = readPositiveSafeInteger("SDR_SESSION_TTL_MS", 8 * 60 * 60 * 1000);
 const SESSION_MAX_ACTIVE = readPositiveSafeInteger("SDR_SESSION_MAX_ACTIVE", 10_000);
 const sessions = new Map();
+const LOGIN_MAX_ATTEMPTS = 5;
 const loginRateLimiter = createLoginRateLimiter({
   windowMs: readPositiveSafeInteger("SDR_LOGIN_WINDOW_MS", 15 * 60 * 1000),
   maxAttempts: 5,
