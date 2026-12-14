@@ -90,3 +90,46 @@ test("rejects unsafe or invalid configuration", () => {
   assert.throws(() => mountSdrAdminUI({ root: fakeRoot(), apiBase: "https://example.com/api" }), /same-origin/);
   assert.throws(() => mountSdrAdminUI({ root: {}, apiBase: "/api" }), /DOM element/);
 });
+
+
+test("reloads the latest value after a concurrent-edit conflict", async () => {
+  const root = fakeRoot();
+  let latest = "Original";
+  let putCount = 0;
+  const fetchImpl = async (url, options = {}) => {
+    if (url.endsWith("/schema")) {
+      return { ok: true, status: 200, json: async () => ({
+        schema: { "site.title": { type: "string", default: "Default" } }
+      }) };
+    }
+    if (url.endsWith("/stored-values")) {
+      return { ok: true, status: 200, json: async () => ({
+        values: { "site.title": { exists: true, value: latest } }
+      }) };
+    }
+    if (url.endsWith("/values")) {
+      return { ok: true, status: 200, json: async () => ({
+        values: { "site.title": latest }
+      }) };
+    }
+    if (options.method === "PUT") {
+      putCount++;
+      latest = "Changed by another editor";
+      return { ok: false, status: 409, json: async () => ({
+        error: "Concurrent modification detected.", code: "SDR_CONFLICT"
+      }) };
+    }
+    throw new Error("Unexpected request");
+  };
+  const dashboard = mountSdrAdminUI({ root, fetchImpl });
+  await dashboard.ready;
+  let input = walk(root, (node) => node.tagName === "input")[0];
+  input.value = "My stale edit";
+  let save = walk(root, (node) => node.tagName === "button")[0];
+  await save.listeners.click();
+  input = walk(root, (node) => node.tagName === "input")[0];
+  assert.equal(input.value, "Changed by another editor");
+  assert.equal(putCount, 1);
+  assert.match(walk(root, (node) => node.tagName === "p")[0].textContent, /changed elsewhere/i);
+  dashboard.destroy();
+});
