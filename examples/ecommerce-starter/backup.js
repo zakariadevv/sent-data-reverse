@@ -54,8 +54,8 @@ export async function restoreStoreBackup({ sdr, schema, backup }) {
   const applied = [];
   try {
     for (const key of keys) {
-      await sdr.setValue(key, backup.values[key]);
       applied.push(key);
+      await sdr.setValue(key, backup.values[key]);
     }
   } catch (error) {
     const rollbackErrors = [];

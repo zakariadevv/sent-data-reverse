@@ -555,3 +555,86 @@ test("image upload endpoint enforces configured storage quotas and reports 507",
   const afterDelete = await fetch(`${base}/sdr/images`, { method: "POST", headers, body: png });
   assert.equal(afterDelete.status, 201);
 });
+
+
+test("admin can export and restore a validated store backup with session and CSRF protection", async t => {
+  const { base, password } = await startStarter(t);
+
+  const anonymousExport = await fetch(`${base}/admin/backup`);
+  assert.equal(anonymousExport.status, 401);
+  const anonymousRestore = await fetch(`${base}/admin/restore`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: "{}"
+  });
+  assert.equal(anonymousRestore.status, 401);
+
+  const login = await fetch(`${base}/admin/login`, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ password }),
+    redirect: "manual"
+  });
+  assert.equal(login.status, 303);
+  const cookie = login.headers.get("set-cookie")?.split(";")[0];
+  const csrfResponse = await fetch(`${base}/admin/csrf`, { headers: { cookie } });
+  const { csrfToken } = await csrfResponse.json();
+
+  const exportResponse = await fetch(`${base}/admin/backup`, { headers: { cookie } });
+  assert.equal(exportResponse.status, 200);
+  assert.match(exportResponse.headers.get("content-disposition") || "", /sdr-store-backup\.json/);
+  const backup = await exportResponse.json();
+  assert.equal(backup.format, "sdr-store-backup");
+  assert.equal(backup.version, 1);
+  assert.equal(backup.values["store.name"], "Atlas Market");
+
+  const missingCsrf = await fetch(`${base}/admin/restore`, {
+    method: "POST",
+    headers: { cookie, "content-type": "application/json" },
+    body: JSON.stringify(backup)
+  });
+  assert.equal(missingCsrf.status, 403);
+
+  const changed = await fetch(`${base}/sdr/admin-api/values/store.name`, {
+    method: "PUT",
+    headers: { cookie, "x-csrf-token": csrfToken, "content-type": "application/json" },
+    body: JSON.stringify({ value: "Changed after backup" })
+  });
+  assert.equal(changed.status, 200);
+
+  const invalid = structuredClone(backup);
+  invalid.values["store.currency"] = "not-a-currency";
+  const rejected = await fetch(`${base}/admin/restore`, {
+    method: "POST",
+    headers: { cookie, "x-csrf-token": csrfToken, "content-type": "application/json" },
+    body: JSON.stringify(invalid)
+  });
+  assert.equal(rejected.status, 400);
+  assert.match((await rejected.json()).error, /Currency must be a 3-letter/);
+  const unchanged = await fetch(`${base}/sdr/public/values`);
+  assert.equal((await unchanged.json()).values["store.name"], "Changed after backup");
+
+  const restored = await fetch(`${base}/admin/restore`, {
+    method: "POST",
+    headers: { cookie, "x-csrf-token": csrfToken, "content-type": "application/json" },
+    body: JSON.stringify(backup)
+  });
+  assert.equal(restored.status, 200);
+  assert.deepEqual((await restored.json()).restoredKeys.sort(), Object.keys(backup.values).sort());
+  const finalValues = await fetch(`${base}/sdr/public/values`);
+  assert.equal((await finalValues.json()).values["store.name"], "Atlas Market");
+
+  const wrongContentType = await fetch(`${base}/admin/restore`, {
+    method: "POST",
+    headers: { cookie, "x-csrf-token": csrfToken, "content-type": "text/plain" },
+    body: JSON.stringify(backup)
+  });
+  assert.equal(wrongContentType.status, 415);
+
+  const tooLarge = await fetch(`${base}/admin/restore`, {
+    method: "POST",
+    headers: { cookie, "x-csrf-token": csrfToken, "content-type": "application/json" },
+    body: JSON.stringify({ padding: "x".repeat(1024 * 1024 + 1) })
+  });
+  assert.equal(tooLarge.status, 413);
+});
