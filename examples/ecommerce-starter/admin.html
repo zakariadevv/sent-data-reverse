@@ -13,6 +13,13 @@
     <form method="post" action="/admin/logout">
       <input type="hidden" name="csrfToken" value=""><button type="submit" id="logout">Sign out</button>
     </form>
+    <section id="sdr-backup" aria-labelledby="sdr-backup-heading">
+      <h2 id="sdr-backup-heading">Store backup</h2>
+      <p>Export all managed store values or restore a compatible SDR backup.</p>
+      <button type="button" data-backup-export>Download backup</button>
+      <label>Restore backup <input type="file" accept="application/json,.json" data-backup-import></label>
+      <p data-backup-status role="status" aria-live="polite"></p>
+    </section>
     <section id="sdr-image-usage" aria-live="polite"><h2>Image storage &amp; library</h2><p>Loading image storage usage…</p></section>
     <div id="sdr-dashboard"></div>
   </main>

@@ -15,6 +15,65 @@ if (!csrfResponse.ok) {
   });
   window.addEventListener("pagehide", () => dashboard.destroy(), { once: true });
 
+  const backupRoot = document.querySelector("#sdr-backup");
+  if (backupRoot) {
+    const exportButton = backupRoot.querySelector("[data-backup-export]");
+    const importInput = backupRoot.querySelector("[data-backup-import]");
+    const status = backupRoot.querySelector("[data-backup-status]");
+    exportButton?.addEventListener("click", async () => {
+      exportButton.disabled = true;
+      status.textContent = "Preparing backup…";
+      try {
+        const response = await fetch("/admin/backup", { credentials: "same-origin", cache: "no-store" });
+        if (!response.ok) throw new Error(`Backup export failed (HTTP ${response.status}).`);
+        const blob = await response.blob();
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "sdr-store-backup.json";
+        link.click();
+        URL.revokeObjectURL(url);
+        status.textContent = "Backup downloaded.";
+      } catch (error) {
+        status.textContent = error.message || "Could not export backup.";
+      } finally {
+        exportButton.disabled = false;
+      }
+    });
+    importInput?.addEventListener("change", async () => {
+      const file = importInput.files?.[0];
+      if (!file) return;
+      if (file.size > 1024 * 1024) {
+        status.textContent = "Backup file exceeds the 1 MiB limit.";
+        importInput.value = "";
+        return;
+      }
+      if (!window.confirm("Restore this backup? Current store values will be replaced.")) {
+        importInput.value = "";
+        return;
+      }
+      importInput.disabled = true;
+      status.textContent = "Validating and restoring backup…";
+      try {
+        const response = await fetch("/admin/restore", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "content-type": "application/json", "x-csrf-token": csrfToken },
+          body: await file.text()
+        });
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload.error || `Restore failed (HTTP ${response.status}).`);
+        status.textContent = `Backup restored: ${payload.restoredKeys.length} managed values.`;
+        window.location.reload();
+      } catch (error) {
+        status.textContent = error.message || "Could not restore backup.";
+      } finally {
+        importInput.disabled = false;
+        importInput.value = "";
+      }
+    });
+  }
+
   const usageRoot = document.querySelector("#sdr-image-usage");
   if (usageRoot) {
     const heading = usageRoot.querySelector("h2") || document.createElement("h2");

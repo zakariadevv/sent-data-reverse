@@ -6,6 +6,7 @@ import {
   createHmac, randomBytes, timingSafeEqual
 } from "node:crypto";
 import { createSdr } from "@sdr/core";
+import { createStoreBackup, restoreStoreBackup } from "./backup.js";
 import { createFileAdapter } from "@sdr/core/file-adapter";
 import { createSdrHandler } from "@sdr/core/http-handler";
 import { createSdrAdmin } from "@sdr/admin";
@@ -107,6 +108,25 @@ async function readForm(request, limit = 4096) {
     body += chunk;
   }
   return new URLSearchParams(body);
+}
+async function readJsonBody(request, maxBytes = 1024 * 1024) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of request) {
+    size += chunk.length;
+    if (size > maxBytes) {
+      const error = new Error("Backup file exceeds the 1 MiB limit.");
+      error.statusCode = 413;
+      throw error;
+    }
+    chunks.push(chunk);
+  }
+  try { return JSON.parse(Buffer.concat(chunks, size).toString("utf8")); }
+  catch {
+    const error = new Error("Backup must contain valid JSON.");
+    error.statusCode = 400;
+    throw error;
+  }
 }
 async function readImageBody(request, maxBytes) {
   const chunks = [];
@@ -269,6 +289,34 @@ const server = createServer(async (request, response) => {
       setSessionCookie(response, "", 0);
       response.writeHead(303, { location: "/admin/login", "cache-control": "no-store" });
       return response.end();
+    }
+    if (pathname === "/admin/backup" && request.method === "GET") {
+      if (request.session?.user?.canManageStore !== true) return sendJson(response, 401, { error: "Unauthorized" });
+      const backup = await createStoreBackup({ sdr });
+      response.writeHead(200, {
+        "content-type": "application/json; charset=utf-8",
+        "content-disposition": 'attachment; filename="sdr-store-backup.json"',
+        "cache-control": "no-store",
+        "x-content-type-options": "nosniff"
+      });
+      return response.end(JSON.stringify(backup, null, 2));
+    }
+    if (pathname === "/admin/restore" && request.method === "POST") {
+      if (request.session?.user?.canManageStore !== true) return sendJson(response, 401, { error: "Unauthorized" });
+      const csrf = request.headers["x-csrf-token"];
+      if (typeof csrf !== "string" || !safeEqual(csrf, request.session.csrfToken)) {
+        return sendJson(response, 403, { error: "Invalid CSRF token." });
+      }
+      if (!String(request.headers["content-type"] || "").toLowerCase().startsWith("application/json")) {
+        return sendJson(response, 415, { error: "Restore requires an application/json backup." });
+      }
+      try {
+        const backup = await readJsonBody(request);
+        const result = await restoreStoreBackup({ sdr, schema: storeSchema, backup });
+        return sendJson(response, 200, { restored: true, ...result });
+      } catch (error) {
+        return sendJson(response, error.statusCode || 400, { error: error.message || "Backup restore failed." });
+      }
     }
     if (pathname === "/admin/image-usage" && request.method === "GET") {
       if (request.session?.user?.canManageStore !== true) return sendJson(response, 401, { error: "Unauthorized" });

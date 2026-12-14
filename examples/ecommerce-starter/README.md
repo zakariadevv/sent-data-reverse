@@ -48,6 +48,10 @@ The demo uses signed, HttpOnly, SameSite=Strict cookies, an in-memory eight-hour
 - The browser dashboard uses a same-origin bridge; the SDR bearer token never reaches browser code.
 - Login, permission check, and CSRF validation are demonstrated in the sample server.
 
+## Store backups
+
+The authenticated admin dashboard can download a JSON backup of every managed store value and restore a compatible backup. Backups use the `sdr-store-backup` format, version 1, include a creation timestamp, and must contain exactly the keys defined by the current store schema. Restore requires the admin session and CSRF token, is limited to 1 MiB, validates every value against the current schema before writing, and attempts to roll back already-written keys if a storage write fails. Because the generic adapter contract does not provide multi-key transactions, restore is not crash-atomic; keep an independent copy of important data and use a transactional storage adapter when strict atomic restore is required. Treat downloaded backups as sensitive store data and keep them outside public web roots.
+
 ## Production integration checklist
 
 This local demonstration is intentionally small. Before production use:

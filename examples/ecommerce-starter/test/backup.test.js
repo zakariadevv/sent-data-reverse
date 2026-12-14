@@ -1,0 +1,93 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createSdr } from "@sdr/core";
+import { createStoreBackup, restoreStoreBackup } from "../backup.js";
+
+const schema = {
+  "store.name": { type: "string", default: "Demo", maxLength: 30 },
+  "store.currency": {
+    type: "string",
+    default: "USD",
+    validate: value => /^[A-Z]{3}$/.test(value) || "Invalid currency."
+  }
+};
+
+function makeSdr(initial = {}) {
+  const values = new Map(Object.entries(initial));
+  return createSdr({
+    schema,
+    adapter: {
+      async get(key) { return values.get(key); },
+      async set(key, value) { values.set(key, structuredClone(value)); }
+    }
+  });
+}
+
+test("creates a versioned backup containing all managed values", async () => {
+  const sdr = makeSdr({ "store.name": "North Shop" });
+  const backup = await createStoreBackup({ sdr, now: () => new Date("2026-12-14T12:00:00.000Z") });
+  assert.deepEqual(backup, {
+    format: "sdr-store-backup",
+    version: 1,
+    createdAt: "2026-12-14T12:00:00.000Z",
+    values: { "store.name": "North Shop", "store.currency": "USD" }
+  });
+});
+
+test("restores compatible backups after validating all values", async () => {
+  const sdr = makeSdr({ "store.name": "Before", "store.currency": "USD" });
+  const backup = {
+    format: "sdr-store-backup",
+    version: 1,
+    createdAt: "2026-12-14T12:00:00.000Z",
+    values: { "store.name": "Restored", "store.currency": "MAD" }
+  };
+  const result = await restoreStoreBackup({ sdr, schema, backup });
+  assert.deepEqual(result, { restoredKeys: ["store.currency", "store.name"] });
+  assert.deepEqual(await sdr.values(), backup.values);
+});
+
+test("rejects malformed, mismatched, and schema-invalid backups without changing data", async () => {
+  const sdr = makeSdr({ "store.name": "Safe", "store.currency": "USD" });
+  const base = {
+    format: "sdr-store-backup",
+    version: 1,
+    createdAt: "2026-12-14T12:00:00.000Z",
+    values: { "store.name": "Unsafe", "store.currency": "USD" }
+  };
+  for (const backup of [
+    { ...base, version: 2 },
+    { ...base, values: { ...base.values, unknown: "value" } },
+    { ...base, values: { ...base.values, "store.currency": "invalid" } },
+    { ...base, createdAt: "not-a-date" }
+  ]) {
+    await assert.rejects(restoreStoreBackup({ sdr, schema, backup }));
+    assert.deepEqual(await sdr.values(), { "store.name": "Safe", "store.currency": "USD" });
+  }
+});
+
+test("rolls back values already written when a later adapter write fails", async () => {
+  const values = new Map([["store.name", "Original"], ["store.currency", "USD"]]);
+  let fail = true;
+  const sdr = createSdr({
+    schema,
+    adapter: {
+      async get(key) { return values.get(key); },
+      async set(key, value) {
+        if (key === "store.name" && value === "New" && fail) {
+          fail = false;
+          throw new Error("simulated storage failure");
+        }
+        values.set(key, structuredClone(value));
+      }
+    }
+  });
+  const backup = {
+    format: "sdr-store-backup",
+    version: 1,
+    createdAt: "2026-12-14T12:00:00.000Z",
+    values: { "store.name": "New", "store.currency": "MAD" }
+  };
+  await assert.rejects(restoreStoreBackup({ sdr, schema, backup }), /simulated storage failure/);
+  assert.deepEqual(await sdr.values(), { "store.name": "Original", "store.currency": "USD" });
+});

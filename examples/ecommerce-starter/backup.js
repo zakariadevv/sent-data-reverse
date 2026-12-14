@@ -1,0 +1,72 @@
+import { createSdr } from "@sdr/core";
+
+export const BACKUP_FORMAT = "sdr-store-backup";
+export const BACKUP_VERSION = 1;
+
+function isRecord(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+export async function createStoreBackup({ sdr, now = () => new Date() }) {
+  if (!sdr || typeof sdr.values !== "function" || typeof sdr.getSchema !== "function") {
+    throw new TypeError("sdr must expose values() and getSchema().");
+  }
+  const createdAt = now();
+  if (!(createdAt instanceof Date) || !Number.isFinite(createdAt.getTime())) {
+    throw new TypeError("now() must return a valid Date.");
+  }
+  return Object.freeze({
+    format: BACKUP_FORMAT,
+    version: BACKUP_VERSION,
+    createdAt: createdAt.toISOString(),
+    values: await sdr.values()
+  });
+}
+
+export async function restoreStoreBackup({ sdr, schema, backup }) {
+  if (!sdr || typeof sdr.setValue !== "function" || typeof sdr.values !== "function") {
+    throw new TypeError("sdr must expose setValue() and values().");
+  }
+  if (!isRecord(schema) || !isRecord(backup) ||
+      backup.format !== BACKUP_FORMAT || backup.version !== BACKUP_VERSION ||
+      typeof backup.createdAt !== "string" || !Number.isFinite(Date.parse(backup.createdAt)) ||
+      !isRecord(backup.values)) {
+    throw new TypeError("Invalid SDR backup document.");
+  }
+
+  const keys = Object.keys(schema).sort();
+  const backupKeys = Object.keys(backup.values).sort();
+  if (keys.length !== backupKeys.length || keys.some((key, index) => key !== backupKeys[index])) {
+    throw new TypeError("Backup keys do not match the current store schema.");
+  }
+
+  const staged = new Map();
+  const validator = createSdr({
+    schema,
+    adapter: {
+      async get(key) { return staged.get(key); },
+      async set(key, value) { staged.set(key, structuredClone(value)); }
+    }
+  });
+  for (const key of keys) await validator.setValue(key, backup.values[key]);
+
+  const previous = await sdr.values();
+  const applied = [];
+  try {
+    for (const key of keys) {
+      await sdr.setValue(key, backup.values[key]);
+      applied.push(key);
+    }
+  } catch (error) {
+    const rollbackErrors = [];
+    for (const key of applied.reverse()) {
+      try { await sdr.setValue(key, previous[key]); }
+      catch (rollbackError) { rollbackErrors.push(rollbackError); }
+    }
+    if (rollbackErrors.length) {
+      throw new AggregateError([error, ...rollbackErrors], "Backup restore failed and rollback was incomplete.");
+    }
+    throw error;
+  }
+  return Object.freeze({ restoredKeys: keys });
+}
