@@ -1,0 +1,140 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { createServer } from "node:net";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+async function reservePort() {
+  const server = createServer();
+  await new Promise((resolve, reject) => server.listen(0, "127.0.0.1", error => error ? reject(error) : resolve()));
+  const { port } = server.address();
+  await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  return port;
+}
+
+async function startStarter(t) {
+  const port = await reservePort();
+  const dataDirectory = await mkdtemp(join(tmpdir(), "sdr-starter-test-"));
+  const password = "test-demo-password-that-is-long-enough";
+  const child = spawn(process.execPath, ["server.js"], {
+    cwd: new URL("..", import.meta.url),
+    env: {
+      ...process.env,
+      PORT: String(port),
+      SDR_ADMIN_TOKEN: "a".repeat(64),
+      SDR_DEMO_PASSWORD: password,
+      SDR_SESSION_SECRET: "b".repeat(64),
+      SDR_DATA_DIR: dataDirectory,
+      NODE_ENV: "test"
+    },
+    stdio: ["ignore", "pipe", "pipe"]
+  });
+  let output = "";
+  child.stdout.on("data", chunk => { output += chunk; });
+  child.stderr.on("data", chunk => { output += chunk; });
+  const base = `http://127.0.0.1:${port}`;
+  t.after(async () => {
+    child.kill("SIGTERM");
+    await new Promise(resolve => {
+      if (child.exitCode !== null) return resolve();
+      child.once("exit", resolve);
+      setTimeout(resolve, 2000);
+    });
+    await rm(dataDirectory, { recursive: true, force: true });
+  });
+
+  let ready = false;
+  for (let attempt = 0; attempt < 80; attempt += 1) {
+    if (child.exitCode !== null) break;
+    try {
+      const response = await fetch(`${base}/admin/login`);
+      if (response.status === 200) { ready = true; break; }
+    } catch {}
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  assert.equal(ready, true, `starter did not become ready. Output: ${output}`);
+  return { base, password };
+}
+
+test("e-commerce starter protects admin routes, writes, and logout with session and CSRF checks", async t => {
+  const { base, password } = await startStarter(t);
+
+  const security = await fetch(`${base}/admin/login`);
+  assert.equal(security.status, 200);
+  assert.equal(security.headers.get("x-frame-options"), "DENY");
+  assert.equal(security.headers.get("x-content-type-options"), "nosniff");
+  assert.match(security.headers.get("content-security-policy") || "", /frame-ancestors 'none'/);
+
+  const anonymousAdmin = await fetch(`${base}/admin`, { redirect: "manual" });
+  assert.equal(anonymousAdmin.status, 303);
+  assert.equal(anonymousAdmin.headers.get("location"), "/admin/login");
+
+  const anonymousApi = await fetch(`${base}/sdr/admin-api/schema`);
+  assert.equal(anonymousApi.status, 401);
+
+  const invalidLogin = await fetch(`${base}/admin/login`, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ password: "incorrect-password" }),
+    redirect: "manual"
+  });
+  assert.equal(invalidLogin.status, 401);
+  assert.equal(invalidLogin.headers.get("set-cookie"), null);
+
+  const login = await fetch(`${base}/admin/login`, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ password }),
+    redirect: "manual"
+  });
+  assert.equal(login.status, 303);
+  const cookie = login.headers.get("set-cookie")?.split(";")[0];
+  assert.ok(cookie);
+  assert.match(login.headers.get("set-cookie") || "", /HttpOnly/);
+  assert.match(login.headers.get("set-cookie") || "", /SameSite=Strict/);
+
+  const adminPage = await fetch(`${base}/admin`, { headers: { cookie } });
+  assert.equal(adminPage.status, 200);
+
+  const csrfResponse = await fetch(`${base}/admin/csrf`, { headers: { cookie } });
+  assert.equal(csrfResponse.status, 200);
+  const { csrfToken } = await csrfResponse.json();
+  assert.equal(typeof csrfToken, "string");
+  assert.ok(csrfToken.length >= 32);
+
+  const csrfDenied = await fetch(`${base}/sdr/admin-api/values/store.name`, {
+    method: "PUT",
+    headers: { cookie, "content-type": "application/json" },
+    body: JSON.stringify({ value: "Unauthorized write" })
+  });
+  assert.equal(csrfDenied.status, 403);
+
+  const saved = await fetch(`${base}/sdr/admin-api/values/store.name`, {
+    method: "PUT",
+    headers: { cookie, "content-type": "application/json", "x-csrf-token": csrfToken },
+    body: JSON.stringify({ value: "Protected Store" })
+  });
+  assert.equal(saved.status, 200);
+
+  const logoutDenied = await fetch(`${base}/admin/logout`, {
+    method: "POST",
+    headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ csrfToken: "wrong-token" }),
+    redirect: "manual"
+  });
+  assert.equal(logoutDenied.status, 403);
+
+  const logout = await fetch(`${base}/admin/logout`, {
+    method: "POST",
+    headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ csrfToken }),
+    redirect: "manual"
+  });
+  assert.equal(logout.status, 303);
+  assert.equal(logout.headers.get("location"), "/admin/login");
+
+  const revoked = await fetch(`${base}/sdr/admin-api/schema`, { headers: { cookie } });
+  assert.equal(revoked.status, 401);
+});
