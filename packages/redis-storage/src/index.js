@@ -1,3 +1,15 @@
+
+const COMPARE_AND_SET_SCRIPT = `
+local current = redis.call("GET", KEYS[1])
+if ARGV[1] == "0" then
+  if current then return 0 end
+else
+  if current ~= ARGV[2] then return 0 end
+end
+redis.call("SET", KEYS[1], ARGV[3])
+return 1
+`;
+
 /**
  * Creates a durable-value storage adapter using a connected node-redis v4+ client.
  * The caller owns the Redis connection lifecycle and persistence configuration.
@@ -43,6 +55,23 @@ export function createRedisStorage({ client, prefix = "sdr:data:" } = {}) {
         throw new TypeError("Redis storage values must be JSON-serializable.");
       }
       await client.set(redisKey(key), serialized);
+    },
+
+    async compareAndSet(key, expectedValue, nextValue) {
+      if (typeof client.eval !== "function") {
+        throw new Error("Redis client must implement eval() for atomic compareAndSet.");
+      }
+      const expectedExists = expectedValue === undefined ? "0" : "1";
+      const expectedSerialized = expectedExists === "0" ? "" : JSON.stringify(expectedValue);
+      const nextSerialized = JSON.stringify(nextValue);
+      if (nextSerialized === undefined || (expectedExists === "1" && expectedSerialized === undefined)) {
+        throw new TypeError("Redis compareAndSet values must be JSON-serializable.");
+      }
+      const result = await client.eval(COMPARE_AND_SET_SCRIPT, {
+        keys: [redisKey(key)],
+        arguments: [expectedExists, expectedSerialized, nextSerialized]
+      });
+      return Number(result) === 1;
     },
 
     async delete(key) {
