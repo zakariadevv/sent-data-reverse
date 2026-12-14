@@ -430,3 +430,44 @@ test("uploads a product image through the authenticated image endpoint", async (
   assert.equal(walk(root, (node) => node.tagName === "input" && node.type === "text").at(-1).value, "/media/image.png");
   dashboard.destroy();
 });
+
+
+test("previews only safe HTTPS and local media product image URLs", async () => {
+  const root = fakeRoot();
+  const initial = [{
+    id: "bag",
+    name: "Canvas bag",
+    description: "",
+    price: 10,
+    imageUrl: "https://cdn.example.com/bag.jpg"
+  }];
+  const fetchImpl = async (url) => {
+    const payload = url.endsWith("/schema")
+      ? { schema: { "products.catalog": { type: "array", editor: "products", default: initial } } }
+      : url.endsWith("/stored-values")
+        ? { values: { "products.catalog": { exists: false } } }
+        : { values: { "products.catalog": initial } };
+    return { ok: true, status: 200, json: async () => payload };
+  };
+  const dashboard = mountSdrAdminUI({ root, fetchImpl });
+  await dashboard.ready;
+
+  const preview = walk(root, node => node.tagName === "img")[0];
+  assert.ok(preview);
+  assert.equal(preview.hidden, false);
+  assert.equal(preview.src, "https://cdn.example.com/bag.jpg");
+  assert.equal(preview.attributes.referrerpolicy, "no-referrer");
+
+  const imageUrl = walk(root, node => node.tagName === "input" && node.name.endsWith("-imageUrl"))[0];
+  imageUrl.value = "javascript:alert(1)";
+  imageUrl.listeners.input();
+  assert.equal(preview.hidden, true);
+  assert.equal(preview.src, "");
+
+  imageUrl.value = "/media/123e4567-e89b-12d3-a456-426614174000.png";
+  imageUrl.listeners.input();
+  assert.equal(preview.hidden, false);
+  assert.equal(preview.src, imageUrl.value);
+
+  dashboard.destroy();
+});
