@@ -1,0 +1,69 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createClient } from "redis";
+import { createSdr } from "../../core/src/index.js";
+import { createSharedAdapter } from "../../core/src/shared-adapter.js";
+import { createRedisStorage } from "../src/index.js";
+import { createRedisTransport } from "../../redis-transport/src/index.js";
+
+const redisUrl = process.env.SDR_REDIS_URL;
+
+test("two SDR instances share values and notifications through a real Redis server", {
+  skip: !redisUrl && "Set SDR_REDIS_URL to run the real Redis integration test."
+}, async () => {
+  const publisherA = createClient({ url: redisUrl });
+  const subscriberA = publisherA.duplicate();
+  const publisherB = createClient({ url: redisUrl });
+  const subscriberB = publisherB.duplicate();
+  const clients = [publisherA, subscriberA, publisherB, subscriberB];
+  const prefix = `sdr:test:${process.pid}:${Date.now()}:`;
+  const channel = `${prefix}events`;
+  const schema = {
+    "store.title": { type: "string", default: "Default", public: true },
+    "store.secret": { type: "string", default: "private" }
+  };
+
+  const makeInstance = (publisher, subscriber) => createSdr({
+    schema,
+    adapter: createSharedAdapter({
+      storage: createRedisStorage({ client: publisher, prefix }),
+      transport: createRedisTransport({ publisher, subscriber, channel })
+    })
+  });
+
+  let unsubscribe;
+  try {
+    await Promise.all(clients.map((client) => client.connect()));
+    const first = makeInstance(publisherA, subscriberA);
+    const second = makeInstance(publisherB, subscriberB);
+    const received = [];
+    unsubscribe = second.subscribe((event) => received.push(event));
+
+    // Allow the asynchronous Redis subscription handshake to complete.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    await first.setValue("store.title", "Changed through Redis");
+
+    assert.equal(await second.value("store.title"), "Changed through Redis");
+    assert.deepEqual(received, [
+      { key: "store.title", value: "Changed through Redis" }
+    ]);
+    assert.deepEqual(await second.publicValues(), {
+      "store.title": "Changed through Redis"
+    });
+  } finally {
+    unsubscribe?.();
+    await Promise.all(clients.map(async (client) => {
+      if (client.isOpen) await client.quit();
+    }));
+    // Remove keys created by this isolated test run.
+    const cleanup = createClient({ url: redisUrl });
+    await cleanup.connect();
+    try {
+      for await (const key of cleanup.scanIterator({ MATCH: `${prefix}*`, COUNT: 100 })) {
+        await cleanup.del(key);
+      }
+    } finally {
+      await cleanup.quit();
+    }
+  }
+});
