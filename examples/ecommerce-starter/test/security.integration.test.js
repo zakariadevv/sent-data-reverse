@@ -474,6 +474,11 @@ test("image uploads require an admin session and CSRF token, and media is served
     method: "DELETE",
     headers: { cookie, "x-csrf-token": csrfToken }
   });
+  const assignedLibrary = await fetch(`${base}/admin/images`, { headers: { cookie } });
+  assert.equal(assignedLibrary.status, 200);
+  const assignedImages = (await assignedLibrary.json()).images;
+  assert.deepEqual(assignedImages.find(image => image.url === result.url).productIds, ["canvas-bag"]);
+
   assert.equal(blockedDelete.status, 409);
   assert.deepEqual(await blockedDelete.json(), {
     error: "Image is still assigned to one or more products.",
@@ -488,6 +493,9 @@ test("image uploads require an admin session and CSRF token, and media is served
     body: JSON.stringify({ value: catalog })
   });
   assert.equal(unassigned.status, 200);
+  const unassignedLibrary = await fetch(`${base}/admin/images`, { headers: { cookie } });
+  assert.deepEqual((await unassignedLibrary.json()).images.find(image => image.url === result.url).productIds, []);
+
 
   const deleted = await fetch(`${base}/admin/images/${result.url.split("/").at(-1)}`, {
     method: "DELETE",

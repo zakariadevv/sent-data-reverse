@@ -208,7 +208,23 @@ const server = createServer(async (request, response) => {
     }
     if (pathname === "/admin/images" && request.method === "GET") {
       if (request.session?.user?.canManageStore !== true) return sendJson(response, 401, { error: "Unauthorized" });
-      return sendJson(response, 200, { images: await imageStorage.list() });
+      const [images, catalog] = await Promise.all([
+        imageStorage.list(),
+        sdr.value("products.catalog")
+      ]);
+      const productsByImage = new Map();
+      for (const product of catalog) {
+        if (typeof product.imageUrl !== "string") continue;
+        const productIds = productsByImage.get(product.imageUrl) || [];
+        productIds.push(product.id);
+        productsByImage.set(product.imageUrl, productIds);
+      }
+      return sendJson(response, 200, {
+        images: images.map(image => ({
+          ...image,
+          productIds: productsByImage.get(image.url) || []
+        }))
+      });
     }
     const deleteImageMatch = pathname.match(/^[/]admin[/]images[/]([^/]+)$/);
     if (deleteImageMatch && request.method === "DELETE") {

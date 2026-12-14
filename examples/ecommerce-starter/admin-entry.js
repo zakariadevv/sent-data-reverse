@@ -144,7 +144,7 @@ if (!csrfResponse.ok) {
       gallery.replaceChildren();
       const query = filter.value.trim().toLowerCase();
       const visibleItems = imageItems.filter(item =>
-        `${item.id} ${item.contentType} ${item.url}`.toLowerCase().includes(query)
+        `${item.id} ${item.contentType} ${item.url} ${item.productIds.join(" ")}`.toLowerCase().includes(query)
       );
       if (!visibleItems.length) {
         galleryStatus.textContent = imageItems.length
@@ -169,7 +169,8 @@ if (!csrfResponse.ok) {
         const date = Number.isFinite(Date.parse(item.modifiedAt))
           ? new Date(item.modifiedAt).toLocaleString()
           : "Unknown date";
-        meta.textContent = `${item.contentType} · ${formatBytes(item.size)} · ${date}`;
+        const usage = item.productIds.length ? `Used by: ${item.productIds.join(", ")}` : "Unused";
+        meta.textContent = `${item.contentType} · ${formatBytes(item.size)} · ${date} · ${usage}`;
         copy.type = "button";
         copy.textContent = "Copy image URL";
         copy.addEventListener("click", async () => {
@@ -221,6 +222,7 @@ if (!csrfResponse.ok) {
           /^[/]media[/][0-9a-f-]{36}[.](?:jpg|png|gif|webp)$/i.test(item.url) &&
           item.url.endsWith(item.id) &&
           typeof item.contentType === "string" &&
+          Array.isArray(item.productIds) && item.productIds.every(id => typeof id === "string") &&
           Number.isSafeInteger(item.size) && item.size >= 0
         );
         renderImageLibrary();
