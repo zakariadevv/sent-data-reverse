@@ -73,6 +73,15 @@ export const storeSchema = {
         if (typeof item.name !== "string" || item.name.length < 1 || item.name.length > 100) return "Product names must be 1-100 characters.";
         if (typeof item.description !== "string" || item.description.length > 500) return "Product descriptions must be at most 500 characters.";
         if (typeof item.price !== "number" || !Number.isFinite(item.price) || item.price < 0 || item.price > 1000000) return "Product prices must be between 0 and 1,000,000.";
+        if (item.imageUrl !== undefined) {
+          if (typeof item.imageUrl !== "string" || item.imageUrl.length > 2048) return "Product image URLs must be strings of at most 2,048 characters.";
+          try {
+            const imageUrl = new URL(item.imageUrl);
+            if (imageUrl.protocol !== "https:" || imageUrl.username || imageUrl.password) return "Product image URLs must use HTTPS and cannot contain credentials.";
+          } catch {
+            return "Product image URLs must be valid absolute HTTPS URLs.";
+          }
+        }
       }
       return true;
     }
