@@ -15,6 +15,75 @@ function element(document, tag, attributes = {}, text = undefined) {
   return node;
 }
 
+
+function createProductListEditor(document, initialValue) {
+  let products = Array.isArray(initialValue) ? initialValue.map((item) => ({ ...item })) : [];
+  const root = element(document, "div", { className: "sdr-product-list" });
+  const rows = [];
+  const fields = [
+    ["id", "Product ID", "text"],
+    ["name", "Product name", "text"],
+    ["description", "Description", "text"],
+    ["price", "Price", "number"]
+  ];
+
+  function render() {
+    root.replaceChildren();
+    rows.length = 0;
+    products.forEach((product, index) => {
+      const card = element(document, "section", { className: "sdr-product-item" });
+      card.append(element(document, "h3", {}, product.name || `Product ${index + 1}`));
+      const controls = {};
+      for (const [key, label, type] of fields) {
+        const wrapper = element(document, "label", { className: "sdr-product-field" }, label);
+        const input = element(document, "input", { type, name: `product-${index}-${key}` });
+        input.value = product[key] == null ? "" : String(product[key]);
+        wrapper.append(input);
+        card.append(wrapper);
+        controls[key] = input;
+      }
+      const remove = element(document, "button", { type: "button" }, "Remove product");
+      remove.addEventListener("click", () => {
+        products.splice(index, 1);
+        render();
+      });
+      card.append(remove);
+      root.append(card);
+      rows.push(controls);
+    });
+    const add = element(document, "button", { type: "button" }, "Add product");
+    add.addEventListener("click", () => {
+      products.push({ id: "", name: "", description: "", price: 0 });
+      render();
+    });
+    root.append(add);
+  }
+
+  function read() {
+    return rows.map((row) => {
+      const priceText = row.price.value.trim();
+      const price = Number(priceText);
+      if (!priceText || !Number.isFinite(price)) throw new Error("Enter a valid price for every product.");
+      return {
+        id: row.id.value.trim(),
+        name: row.name.value.trim(),
+        description: row.description.value,
+        price
+      };
+    });
+  }
+
+  render();
+  return {
+    root,
+    read,
+    set(value) {
+      products = Array.isArray(value) ? value.map((item) => ({ ...item })) : [];
+      render();
+    }
+  };
+}
+
 async function request(fetchImpl, url, options = {}) {
   const response = await fetchImpl(url, {
     ...options,
@@ -39,6 +108,7 @@ async function request(fetchImpl, url, options = {}) {
 }
 
 function parseField(definition, control) {
+  if (definition.editor === "products" && definition.type === "array") return control.read();
   if (definition.type === "select") {
     if (!Array.isArray(definition.options) || !definition.options.includes(control.value)) {
       throw new Error("Choose one of the available options.");
@@ -150,6 +220,9 @@ export function mountSdrAdminUI({
         control = element(document, "input", { type: "checkbox", name: key });
         control.checked = Boolean(current);
         label.append(control);
+      } else if (definition.editor === "products" && definition.type === "array") {
+        control = createProductListEditor(document, current);
+        label.append(control.root);
       } else if (definition.type === "object" || definition.type === "array") {
         control = element(document, "textarea", { name: key, rows: 6 });
         control.value = JSON.stringify(current, null, 2);
@@ -187,7 +260,8 @@ export function mountSdrAdminUI({
           });
           values[key] = result.value;
           storedValues[key] = { exists: true, value: result.value };
-          if (definition.type === "object" || definition.type === "array") control.value = JSON.stringify(result.value, null, 2);
+          if (definition.editor === "products" && definition.type === "array") control.set(result.value);
+          else if (definition.type === "object" || definition.type === "array") control.value = JSON.stringify(result.value, null, 2);
           else if (definition.type === "boolean") control.checked = result.value;
           else control.value = String(result.value);
           setStatus("Saved " + key + ".");
@@ -215,7 +289,8 @@ export function mountSdrAdminUI({
           });
           values[key] = result.value;
           storedValues[key] = { exists: false };
-          if (definition.type === "object" || definition.type === "array") control.value = JSON.stringify(result.value, null, 2);
+          if (definition.editor === "products" && definition.type === "array") control.set(result.value);
+          else if (definition.type === "object" || definition.type === "array") control.value = JSON.stringify(result.value, null, 2);
           else if (definition.type === "boolean") control.checked = result.value;
           else control.value = String(result.value);
           setStatus("Restored the default for " + key + ".");
