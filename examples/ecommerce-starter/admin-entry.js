@@ -31,8 +31,10 @@ if (!csrfResponse.ok) {
         const link = document.createElement("a");
         link.href = url;
         link.download = "sdr-store-backup.json";
+        document.body.append(link);
         link.click();
-        URL.revokeObjectURL(url);
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
         status.textContent = "Backup downloaded.";
       } catch (error) {
         status.textContent = error.message || "Could not export backup.";
@@ -48,7 +50,25 @@ if (!csrfResponse.ok) {
         importInput.value = "";
         return;
       }
-      if (!window.confirm("Restore this backup? Current store values will be replaced.")) {
+      let backup;
+      try {
+        backup = JSON.parse(await file.text());
+      } catch {
+        status.textContent = "Backup file is not valid JSON.";
+        importInput.value = "";
+        return;
+      }
+      if (!backup || typeof backup !== "object" || Array.isArray(backup) ||
+          backup.format !== "sdr-store-backup" || backup.version !== 1 ||
+          typeof backup.createdAt !== "string" || !Number.isFinite(Date.parse(backup.createdAt)) ||
+          !backup.values || typeof backup.values !== "object" || Array.isArray(backup.values)) {
+        status.textContent = "This file is not a supported SDR store backup.";
+        importInput.value = "";
+        return;
+      }
+      const valueCount = Object.keys(backup.values).length;
+      const createdAt = new Date(backup.createdAt).toLocaleString();
+      if (!window.confirm(`Restore backup created ${createdAt} containing ${valueCount} managed values? Current store values will be replaced.`)) {
         importInput.value = "";
         return;
       }
@@ -59,7 +79,7 @@ if (!csrfResponse.ok) {
           method: "POST",
           credentials: "same-origin",
           headers: { "content-type": "application/json", "x-csrf-token": csrfToken },
-          body: await file.text()
+          body: JSON.stringify(backup)
         });
         const payload = await response.json();
         if (!response.ok) throw new Error(payload.error || `Restore failed (HTTP ${response.status}).`);
