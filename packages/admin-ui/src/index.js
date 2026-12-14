@@ -50,8 +50,14 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
         referrerpolicy: "no-referrer"
       });
       imagePreview.hidden = true;
+      const imageStatus = element(document, "small", {
+        className: "sdr-product-image-status",
+        role: "status",
+        "aria-live": "polite"
+      });
       function updateImagePreview() {
         const value = controls.imageUrl.value.trim();
+        imageStatus.textContent = value ? "Product image assigned." : "Missing product image.";
         let safeUrl = false;
         if (/^[/]media[/][0-9a-f-]{36}[.](?:jpg|png|gif|webp)$/i.test(value)) {
           safeUrl = true;
@@ -160,7 +166,7 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
           upload.disabled = false;
         }
       });
-      card.append(imagePreview, fileInput, upload, browse, pickerHost, clearImage, uploadStatus, remove);
+      card.append(imagePreview, imageStatus, fileInput, upload, browse, pickerHost, clearImage, uploadStatus, remove);
       root.append(card);
       rows.push(controls);
     });

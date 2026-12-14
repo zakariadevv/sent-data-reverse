@@ -380,6 +380,14 @@ test("edits product catalog with structured fields instead of JSON", async () =>
   await dashboard.ready;
   const productInputs = walk(root, (node) => node.tagName === "input" && node.type !== "file");
   assert.equal(productInputs.length, 5);
+  const imageStatus = walk(root, (node) => node.className === "sdr-product-image-status")[0];
+  assert.equal(imageStatus.textContent, "Missing product image.");
+  productInputs[4].value = "https://cdn.example.com/mug.jpg";
+  productInputs[4].listeners.input();
+  assert.equal(imageStatus.textContent, "Product image assigned.");
+  productInputs[4].value = "";
+  productInputs[4].listeners.input();
+  assert.equal(imageStatus.textContent, "Missing product image.");
   productInputs[1].value = "Updated mug";
   productInputs[3].value = "15.5";
   productInputs[4].value = "https://cdn.example.com/mug.jpg";
