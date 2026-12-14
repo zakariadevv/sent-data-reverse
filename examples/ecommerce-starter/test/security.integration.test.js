@@ -109,7 +109,8 @@ test("e-commerce starter protects admin routes, writes, and logout with session 
     headers: { cookie, "content-type": "application/json" },
     body: JSON.stringify({ value: "Unauthorized write" })
   });
-  assert.equal(csrfDenied.status, 403);
+  // The bridge treats any failed authorization check (including CSRF) as unauthorized.
+  assert.equal(csrfDenied.status, 401);
 
   const saved = await fetch(`${base}/sdr/admin-api/values/store.name`, {
     method: "PUT",
@@ -117,6 +118,15 @@ test("e-commerce starter protects admin routes, writes, and logout with session 
     body: JSON.stringify({ value: "Protected Store" })
   });
   assert.equal(saved.status, 200);
+
+  const storefront = await fetch(base);
+  assert.equal(storefront.status, 200);
+  assert.match(await storefront.text(), /sdr\/public\/values/);
+
+  const publicValues = await fetch(`${base}/sdr/public/values`);
+  assert.equal(publicValues.status, 200);
+  const publicPayload = await publicValues.json();
+  assert.equal(publicPayload.values["store.name"], "Protected Store");
 
   const logoutDenied = await fetch(`${base}/admin/logout`, {
     method: "POST",
