@@ -53,3 +53,19 @@ test("surfaces API errors with status and rejects weak configuration", async () 
   assert.throws(() => createSdrAdmin({ baseUrl: "example.test", token }), /absolute/);
   assert.throws(() => createSdrAdmin({ baseUrl: "https://example.test", token: "weak" }), /32 characters/);
 });
+
+
+test("reads stored-value metadata and sends conditional update expectations", async () => {
+  const fetchImpl = fakeFetch(async (url, options) => {
+    if (url.endsWith("/stored-values")) return json({ values: { title: { exists: false } } });
+    assert.deepEqual(JSON.parse(options.body), {
+      value: "Updated", expectedStoredValueExists: true, expectedStoredValue: "Old"
+    });
+    return json({ value: "Updated" });
+  });
+  const admin = createSdrAdmin({ baseUrl: "https://example.test", token, fetchImpl });
+  assert.deepEqual(await admin.getStoredValues(), { title: { exists: false } });
+  assert.equal(await admin.setValue("title", "Updated", {
+    expectedStoredValueExists: true, expectedStoredValue: "Old"
+  }), "Updated");
+});
