@@ -199,7 +199,24 @@ export function createSdrHandler({ sdr, token, maxBodyBytes = DEFAULT_BODY_LIMIT
         return send(response, 200, { key, value });
       }
       if (request.method === "DELETE") {
-        const value = await sdr.deleteOverride(key);
+        const hasBody = Number(request.headers["content-length"] || 0) > 0 || Boolean(request.headers["transfer-encoding"]);
+        let options = {};
+        if (hasBody) {
+          const body = await readJson(request, maxBodyBytes);
+          if (!body || typeof body !== "object" || Array.isArray(body)) {
+            return send(response, 400, { error: "Reset body must be a JSON object." });
+          }
+          if (Object.hasOwn(body, "expectedStoredValueExists")) {
+            if (typeof body.expectedStoredValueExists !== "boolean") {
+              return send(response, 400, { error: '"expectedStoredValueExists" must be a boolean.' });
+            }
+            if (body.expectedStoredValueExists && !Object.hasOwn(body, "expectedStoredValue")) {
+              return send(response, 400, { error: '"expectedStoredValue" is required when it exists.' });
+            }
+            options.expectedStoredValue = body.expectedStoredValueExists ? body.expectedStoredValue : undefined;
+          }
+        }
+        const value = await sdr.deleteOverride(key, options);
         return send(response, 200, { key, value, reset: true });
       }
       response.setHeader("allow", "GET, PUT, DELETE");
@@ -211,7 +228,8 @@ export function createSdrHandler({ sdr, token, maxBodyBytes = DEFAULT_BODY_LIMIT
       if (error.statusCode === 400) return send(response, 400, { error: error.message });
       if (error.statusCode === 413) return send(response, 413, { error: error.message });
       if (error.code === "SDR_CONFLICT") return send(response, 409, { error: error.message, code: error.code });
-      if (error.message?.includes("does not support atomic compareAndSet")) {
+      if (error.message?.includes("does not support atomic compareAndSet") ||
+          error.message?.includes("does not support atomic compareAndDelete")) {
         return send(response, 501, { error: error.message, code: "SDR_CONCURRENCY_UNSUPPORTED" });
       }
       if (error instanceof TypeError || error instanceof RangeError) {
