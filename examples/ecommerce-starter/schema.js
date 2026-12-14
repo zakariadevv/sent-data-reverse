@@ -6,18 +6,27 @@
 export const storeSchema = {
   "store.name": {
     type: "string",
+    label: "Store name",
+    description: "The name displayed in your storefront header and browser title.",
+    placeholder: "Example: Atlas Market",
     default: "Atlas Market",
     maxLength: 80,
     public: true
   },
   "store.tagline": {
     type: "string",
+    label: "Store tagline",
+    description: "A short sentence that introduces your store.",
+    placeholder: "Useful things, thoughtfully selected.",
     default: "Useful things, thoughtfully selected.",
     maxLength: 160,
     public: true
   },
   "store.currency": {
     type: "string",
+    label: "Currency code",
+    description: "Use a 3-letter uppercase ISO currency code, such as USD or MAD.",
+    placeholder: "USD",
     default: "USD",
     maxLength: 3,
     public: true,
@@ -25,6 +34,9 @@ export const storeSchema = {
   },
   "store.announcement": {
     type: "string",
+    label: "Announcement banner",
+    description: "The short promotional message shown near the top of the storefront.",
+    placeholder: "Free shipping on orders over $50.",
     default: "Free shipping on orders over $50.",
     maxLength: 180,
     public: true
