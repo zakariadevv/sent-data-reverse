@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { mkdir, open, readFile, rename, rm } from "node:fs/promises";
 import path from "node:path";
 
@@ -11,16 +12,24 @@ function fileNameFor(key) {
   return `${Buffer.from(key, "utf8").toString("base64url")}.json`;
 }
 
+function delay(milliseconds) {
+  return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+
 /**
  * Creates a local JSON-file adapter.
  *
- * Use a private directory outside the public web root. This adapter is for
- * persistent server filesystems; it is not durable on ephemeral serverless
- * filesystems and does not provide cross-process subscriptions or transactions.
+ * Writes and conditional operations use per-key exclusive lock directories.
+ * Locks are shared by adapter instances and Node processes using the same
+ * local filesystem. A crashed process can leave a lock behind; after the
+ * configured timeout, operations fail safely rather than stealing a lock.
  */
-export function createFileAdapter({ directory }) {
+export function createFileAdapter({ directory, lockTimeoutMs = 10_000 }) {
   if (typeof directory !== "string" || directory.trim() === "") {
     throw new TypeError("directory must be a non-empty path.");
+  }
+  if (!Number.isInteger(lockTimeoutMs) || lockTimeoutMs < 1) {
+    throw new TypeError("lockTimeoutMs must be a positive integer.");
   }
 
   const storageDirectory = path.resolve(directory);
@@ -35,47 +44,111 @@ export function createFileAdapter({ directory }) {
     return path.join(storageDirectory, fileNameFor(key));
   }
 
+  async function readStored(destination, key) {
+    try {
+      return JSON.parse(await readFile(destination, "utf8"));
+    } catch (error) {
+      if (error.code === "ENOENT") return undefined;
+      if (error instanceof SyntaxError) {
+        throw new Error(`Stored SDR value for "${key}" contains invalid JSON.`, { cause: error });
+      }
+      throw error;
+    }
+  }
+
+  async function withKeyLock(destination, operation) {
+    const lockDirectory = `${destination}.lock`;
+    const deadline = Date.now() + lockTimeoutMs;
+    let acquired = false;
+
+    while (!acquired) {
+      try {
+        await mkdir(lockDirectory, { mode: 0o700 });
+        acquired = true;
+      } catch (error) {
+        if (error.code !== "EEXIST") throw error;
+        if (Date.now() >= deadline) {
+          const lockError = new Error(
+            `Timed out waiting for SDR file lock for "${path.basename(destination)}". If no writer is active, inspect and remove the stale lock directory: ${lockDirectory}`
+          );
+          lockError.code = "SDR_FILE_LOCK_TIMEOUT";
+          throw lockError;
+        }
+        await delay(10);
+      }
+    }
+
+    try {
+      return await operation();
+    } finally {
+      await rm(lockDirectory, { recursive: true, force: true });
+    }
+  }
+
+  async function writeStored(destination, value) {
+    const temporary = path.join(storageDirectory, `.tmp-${randomUUID()}`);
+    let handle;
+    try {
+      handle = await open(temporary, "wx", 0o600);
+      await handle.writeFile(JSON.stringify(value), "utf8");
+      await handle.sync();
+      await handle.close();
+      handle = undefined;
+      await rename(temporary, destination);
+    } finally {
+      if (handle) await handle.close().catch(() => {});
+      await rm(temporary, { force: true }).catch(() => {});
+    }
+  }
+
   return Object.freeze({
     async get(key) {
       await ensureDirectory();
-      try {
-        const raw = await readFile(targetPath(key), "utf8");
-        return JSON.parse(raw);
-      } catch (error) {
-        if (error.code === "ENOENT") return undefined;
-        if (error instanceof SyntaxError) {
-          throw new Error(`Stored SDR value for "${key}" contains invalid JSON.`, { cause: error });
-        }
-        throw error;
-      }
+      return readStored(targetPath(key), key);
     },
 
     async set(key, value) {
       await ensureDirectory();
       const destination = targetPath(key);
-      const temporary = path.join(storageDirectory, `.tmp-${randomUUID()}`);
-      let handle;
-
-      try {
-        handle = await open(temporary, "wx", 0o600);
-        await handle.writeFile(JSON.stringify(value), "utf8");
-        await handle.sync();
-        await handle.close();
-        handle = undefined;
-        await rename(temporary, destination);
-      } finally {
-        if (handle) await handle.close().catch(() => {});
-        await rm(temporary, { force: true }).catch(() => {});
-      }
+      return withKeyLock(destination, () => writeStored(destination, value));
     },
 
     async delete(key) {
       await ensureDirectory();
-      try {
-        await rm(targetPath(key));
-      } catch (error) {
-        if (error.code !== "ENOENT") throw error;
-      }
+      const destination = targetPath(key);
+      return withKeyLock(destination, async () => {
+        try {
+          await rm(destination);
+        } catch (error) {
+          if (error.code !== "ENOENT") throw error;
+        }
+      });
+    },
+
+    async compareAndSet(key, expectedValue, nextValue) {
+      await ensureDirectory();
+      const destination = targetPath(key);
+      return withKeyLock(destination, async () => {
+        const current = await readStored(destination, key);
+        if (!isDeepStrictEqual(current, expectedValue)) return false;
+        await writeStored(destination, nextValue);
+        return true;
+      });
+    },
+
+    async compareAndDelete(key, expectedValue) {
+      await ensureDirectory();
+      const destination = targetPath(key);
+      return withKeyLock(destination, async () => {
+        const current = await readStored(destination, key);
+        if (!isDeepStrictEqual(current, expectedValue)) return false;
+        try {
+          await rm(destination);
+        } catch (error) {
+          if (error.code !== "ENOENT") throw error;
+        }
+        return true;
+      });
     }
   });
 }
