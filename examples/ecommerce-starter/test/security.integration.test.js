@@ -165,3 +165,60 @@ test("e-commerce starter protects admin routes, writes, and logout with session 
   const revoked = await fetch(`${base}/sdr/admin-api/schema`, { headers: { cookie } });
   assert.equal(revoked.status, 401);
 });
+
+
+test("two authenticated admin sessions cannot overwrite the same stale stored value", async t => {
+  const { base, password } = await startStarter(t);
+
+  async function loginSession() {
+    const response = await fetch(`${base}/admin/login`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ password }),
+      redirect: "manual"
+    });
+    assert.equal(response.status, 303);
+    const cookie = response.headers.get("set-cookie")?.split(";")[0];
+    assert.ok(cookie);
+    const csrfResponse = await fetch(`${base}/admin/csrf`, { headers: { cookie } });
+    assert.equal(csrfResponse.status, 200);
+    const { csrfToken } = await csrfResponse.json();
+    return { cookie, csrfToken };
+  }
+
+  const [adminA, adminB] = await Promise.all([loginSession(), loginSession()]);
+  const storedResponse = await fetch(`${base}/sdr/admin-api/stored-values`, {
+    headers: { cookie: adminA.cookie }
+  });
+  assert.equal(storedResponse.status, 200);
+  const stored = (await storedResponse.json()).values["store.name"];
+  assert.deepEqual(stored, { exists: false });
+
+  async function save(session, value) {
+    return fetch(`${base}/sdr/admin-api/values/store.name`, {
+      method: "PUT",
+      headers: {
+        cookie: session.cookie,
+        "x-csrf-token": session.csrfToken,
+        "content-type": "application/json"
+      },
+      body: JSON.stringify({
+        value,
+        expectedStoredValueExists: stored.exists,
+        ...(stored.exists ? { expectedStoredValue: stored.value } : {})
+      })
+    });
+  }
+
+  const responses = await Promise.all([
+    save(adminA, "Saved by admin A"),
+    save(adminB, "Saved by admin B")
+  ]);
+  assert.deepEqual(responses.map(response => response.status).sort(), [200, 409]);
+
+  const winner = (await fetch(`${base}/sdr/public/values`).then(response => response.json()))
+    .values["store.name"];
+  assert.ok(["Saved by admin A", "Saved by admin B"].includes(winner));
+  const rejected = responses.find(response => response.status === 409);
+  assert.equal((await rejected.json()).code, "SDR_CONFLICT");
+});
