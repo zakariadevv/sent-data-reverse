@@ -91,3 +91,37 @@ test("rolls back values already written when a later adapter write fails", async
   await assert.rejects(restoreStoreBackup({ sdr, schema, backup }), /simulated storage failure/);
   assert.deepEqual(await sdr.values(), { "store.name": "Original", "store.currency": "USD" });
 });
+
+
+test("rolls back the failing key when an adapter mutates before throwing", async () => {
+  const values = new Map([["store.name", "Original"], ["store.currency", "USD"]]);
+  let fail = true;
+  const sdr = createSdr({
+    schema,
+    adapter: {
+      async get(key) { return values.get(key); },
+      async set(key, value) {
+        values.set(key, structuredClone(value));
+        if (key === "store.name" && value === "New" && fail) {
+          fail = false;
+          throw new Error("write committed before simulated failure");
+        }
+      }
+    }
+  });
+  const backup = {
+    format: "sdr-store-backup",
+    version: 1,
+    createdAt: "2026-12-14T12:00:00.000Z",
+    values: { "store.name": "New", "store.currency": "MAD" }
+  };
+
+  await assert.rejects(
+    restoreStoreBackup({ sdr, schema, backup }),
+    /write committed before simulated failure/
+  );
+  assert.deepEqual(await sdr.values(), {
+    "store.name": "Original",
+    "store.currency": "USD"
+  });
+});
