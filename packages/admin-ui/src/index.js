@@ -43,6 +43,38 @@ function createProductListEditor(document, initialValue, uploadImage) {
         card.append(wrapper);
         controls[key] = input;
       }
+      const imagePreview = element(document, "img", {
+        className: "sdr-product-image-preview",
+        alt: product.name ? `Preview of ${product.name}` : "Product image preview",
+        loading: "lazy",
+        referrerpolicy: "no-referrer"
+      });
+      imagePreview.hidden = true;
+      function updateImagePreview() {
+        const value = controls.imageUrl.value.trim();
+        let safeUrl = false;
+        if (/^\\/media\\/[0-9a-f-]{36}\\.(?:jpg|png|gif|webp)$/i.test(value)) {
+          safeUrl = true;
+        } else if (value) {
+          try {
+            const parsed = new URL(value);
+            safeUrl = parsed.protocol === "https:" && !parsed.username && !parsed.password;
+          } catch {}
+        }
+        imagePreview.hidden = !safeUrl;
+        if (safeUrl) {
+          imagePreview.src = value;
+          imagePreview.alt = controls.name.value.trim()
+            ? `Preview of ${controls.name.value.trim()}`
+            : "Product image preview";
+        } else {
+          imagePreview.removeAttribute("src");
+        }
+      }
+      controls.imageUrl.addEventListener("input", updateImagePreview);
+      controls.name.addEventListener("input", updateImagePreview);
+      updateImagePreview();
+
       const remove = element(document, "button", { type: "button" }, "Remove product");
       remove.addEventListener("click", () => {
         products.splice(index, 1);
@@ -59,6 +91,7 @@ function createProductListEditor(document, initialValue, uploadImage) {
           const result = await uploadImage(file);
           if (!result || typeof result.url !== "string" || !result.url.startsWith("/media/")) throw new Error("Image upload returned an invalid URL.");
           controls.imageUrl.value = result.url;
+          updateImagePreview();
           uploadStatus.textContent = "Image uploaded. Save the product to publish it.";
         } catch (error) {
           uploadStatus.textContent = error.message || "Image upload failed.";
@@ -66,7 +99,7 @@ function createProductListEditor(document, initialValue, uploadImage) {
           upload.disabled = false;
         }
       });
-      card.append(fileInput, upload, uploadStatus, remove);
+      card.append(imagePreview, fileInput, upload, uploadStatus, remove);
       root.append(card);
       rows.push(controls);
     });
