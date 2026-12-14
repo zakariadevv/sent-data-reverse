@@ -250,3 +250,38 @@ test("renders schema labels, descriptions and placeholders as plain text", async
   assert.equal(input.value, "Atlas");
   dashboard.destroy();
 });
+
+
+test("groups related settings and places ungrouped fields under General", async () => {
+  const root = fakeRoot();
+  const fetchImpl = async (url) => {
+    const payload = url.endsWith("/schema")
+      ? { schema: {
+          "store.name": { type: "string", group: "Store", label: "Name", default: "Atlas" },
+          "store.tagline": { type: "string", group: "Store", label: "Tagline", default: "Useful things" },
+          "store.currency": { type: "string", label: "Currency", default: "USD" }
+        } }
+      : url.endsWith("/stored-values")
+        ? { values: {
+            "store.name": { exists: false },
+            "store.tagline": { exists: false },
+            "store.currency": { exists: false }
+          } }
+        : { values: {
+            "store.name": "Atlas",
+            "store.tagline": "Useful things",
+            "store.currency": "USD"
+          } };
+    return { ok: true, status: 200, json: async () => payload };
+  };
+  const dashboard = mountSdrAdminUI({ root, fetchImpl });
+  await dashboard.ready;
+
+  const groups = walk(root, (node) => node.className === "sdr-admin-group");
+  const titles = walk(root, (node) => node.className === "sdr-admin-group-title");
+  assert.equal(groups.length, 2);
+  assert.deepEqual(titles.map((node) => node.textContent), ["Store", "General"]);
+  assert.equal(walk(groups[0], (node) => node.className === "sdr-admin-field").length, 2);
+  assert.equal(walk(groups[1], (node) => node.className === "sdr-admin-field").length, 1);
+  dashboard.destroy();
+});
