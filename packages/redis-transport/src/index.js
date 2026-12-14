@@ -1,15 +1,16 @@
 /**
  * Creates a Redis Pub/Sub transport compatible with @sdr/core/shared-adapter.
  *
- * Pass connected node-redis v4+ publisher and subscriber clients. The caller
+ * Pass connected node-redis v4+ publisher/subscriber clients. The caller
  * owns their connection lifecycle. Redis Pub/Sub transports events only; it
- * does not persist SDR values.
+ * does not persist SDR values or replay messages missed while disconnected.
  */
 export function createRedisTransport({
   publisher,
   subscriber,
   channel = "sdr:changes",
-  onError = () => {}
+  onError = () => {},
+  onReconnect = () => {}
 }) {
   if (!publisher || typeof publisher.publish !== "function") {
     throw new TypeError("publisher must be a connected Redis client with publish().");
@@ -22,6 +23,7 @@ export function createRedisTransport({
     throw new TypeError("channel must be a non-empty string up to 256 characters.");
   }
   if (typeof onError !== "function") throw new TypeError("onError must be a function.");
+  if (typeof onReconnect !== "function") throw new TypeError("onReconnect must be a function.");
 
   const transport = {
     async publish(event) {
@@ -35,35 +37,54 @@ export function createRedisTransport({
       if (typeof listener !== "function") throw new TypeError("listener must be a function.");
 
       let active = true;
+      // If created while already connected, the next ready event is a reconnect.
+      let hasBeenReady = subscriber.isReady === true;
+      const reportError = (error) => {
+        try { onError(error); } catch { /* Error hooks cannot break Redis delivery. */ }
+      };
+      const handleReady = () => {
+        if (!active) return;
+        if (!hasBeenReady) {
+          hasBeenReady = true;
+          return;
+        }
+        try {
+          const result = onReconnect();
+          Promise.resolve(result).catch(reportError);
+        } catch (error) {
+          reportError(error);
+        }
+      };
       const handler = (message) => {
         if (!active || typeof message !== "string") return;
         let event;
         try {
           event = JSON.parse(message);
         } catch (error) {
-          try { onError(error); } catch { /* Error hooks cannot break Redis delivery. */ }
+          reportError(error);
           return;
         }
         if (!event || typeof event !== "object" || Array.isArray(event)) return;
         try {
           listener(structuredClone(event));
         } catch (error) {
-          try { onError(error); } catch { /* Error hooks cannot break Redis delivery. */ }
+          reportError(error);
         }
       };
 
+      if (typeof subscriber.on === "function") subscriber.on("ready", handleReady);
       Promise.resolve(subscriber.subscribe(channel, handler)).catch((error) => {
-        if (active) {
-          try { onError(error); } catch { /* Error hooks cannot break subscription setup. */ }
-        }
+        if (active) reportError(error);
       });
 
       return () => {
         if (!active) return;
         active = false;
-        Promise.resolve(subscriber.unsubscribe(channel, handler)).catch((error) => {
-          try { onError(error); } catch { /* Error hooks cannot break cleanup. */ }
-        });
+        if (typeof subscriber.off === "function") subscriber.off("ready", handleReady);
+        else if (typeof subscriber.removeListener === "function") {
+          subscriber.removeListener("ready", handleReady);
+        }
+        Promise.resolve(subscriber.unsubscribe(channel, handler)).catch(reportError);
       };
     }
   };
