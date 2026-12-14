@@ -372,6 +372,8 @@ test("image uploads require an admin session and CSRF token, and media is served
 
   const anonymousUsage = await fetch(`${base}/admin/image-usage`);
   assert.equal(anonymousUsage.status, 401);
+  const anonymousLibrary = await fetch(`${base}/admin/images`);
+  assert.equal(anonymousLibrary.status, 401);
 
   const missingCsrf = await fetch(`${base}/sdr/images`, {
     method: "POST",
@@ -416,6 +418,15 @@ test("image uploads require an admin session and CSRF token, and media is served
   assert.equal(uploaded.status, 201);
   const result = await uploaded.json();
   assert.match(result.url, /^[/]media[/][0-9a-f-]{36}[.]png$/);
+
+  const imageLibrary = await fetch(`${base}/admin/images`, { headers: { cookie } });
+  assert.equal(imageLibrary.status, 200);
+  const listedImages = (await imageLibrary.json()).images;
+  assert.equal(listedImages.length, 1);
+  assert.deepEqual(
+    { id: listedImages[0].id, url: listedImages[0].url, contentType: listedImages[0].contentType, size: listedImages[0].size },
+    { id: result.url.split("/").at(-1), url: result.url, contentType: "image/png", size: png.length }
+  );
 
   const usageAfterUpload = await fetch(`${base}/admin/image-usage`, { headers: { cookie } });
   assert.equal(usageAfterUpload.status, 200);

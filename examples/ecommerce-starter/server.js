@@ -186,6 +186,10 @@ const server = createServer(async (request, response) => {
         return sendJson(response, error.statusCode || 400, { error: error.message || "Image upload failed." });
       }
     }
+    if (pathname === "/admin/images" && request.method === "GET") {
+      if (request.session?.user?.canManageStore !== true) return sendJson(response, 401, { error: "Unauthorized" });
+      return sendJson(response, 200, { images: await imageStorage.list() });
+    }
     const deleteImageMatch = pathname.match(/^[/]admin[/]images[/]([^/]+)$/);
     if (deleteImageMatch && request.method === "DELETE") {
       if (request.session?.user?.canManageStore !== true) return sendJson(response, 401, { error: "Unauthorized" });

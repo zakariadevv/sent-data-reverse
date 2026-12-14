@@ -30,6 +30,25 @@ test("rejects spoofed formats, unsupported types, and oversized images", async (
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
 
+test("lists stored image metadata without exposing symlinks or file contents", async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), "sdr-image-list-"));
+  try {
+    const storage = createLocalImageStorageAdapter({ directory });
+    const saved = await storage.put({ bytes: png, contentType: "image/png" });
+    const images = await storage.list();
+    assert.equal(images.length, 1);
+    assert.deepEqual(images[0], {
+      id: saved.id,
+      url: saved.url,
+      contentType: "image/png",
+      size: png.length,
+      modifiedAt: images[0].modifiedAt
+    });
+    assert.equal(typeof images[0].modifiedAt, "string");
+    assert.equal(Object.hasOwn(images[0], "bytes"), false);
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
 test("rejects unsafe image storage configuration and identifiers", async () => {
   assert.throws(() => createLocalImageStorageAdapter({ directory: "" }), /directory/);
   const directory = await mkdtemp(path.join(tmpdir(), "sdr-images-"));

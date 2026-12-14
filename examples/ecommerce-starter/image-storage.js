@@ -109,6 +109,30 @@ export function createLocalImageStorageAdapter({
       await ensureDirectory();
       return Object.freeze(await usage());
     },
+    async list() {
+      await ensureDirectory();
+      const images = [];
+      for (const name of await readdir(root)) {
+        if (!SAFE_ID.test(name)) continue;
+        try {
+          const info = await lstat(path.join(root, name));
+          if (!info.isFile() || info.isSymbolicLink()) continue;
+          const contentType = Object.entries(FORMATS).find(([, value]) => value.extension === path.extname(name))?.[0];
+          if (!contentType) continue;
+          images.push(Object.freeze({
+            id: name,
+            url: "/media/" + name,
+            contentType,
+            size: info.size,
+            modifiedAt: info.mtime.toISOString()
+          }));
+        } catch (error) {
+          if (error.code !== "ENOENT") throw error;
+        }
+      }
+      images.sort((a, b) => b.modifiedAt.localeCompare(a.modifiedAt) || a.id.localeCompare(b.id));
+      return Object.freeze(images);
+    },
     async delete(id) {
       if (typeof id !== "string" || !SAFE_ID.test(id)) return false;
       return withWriteLock(async () => {
