@@ -17,6 +17,13 @@ function sharedAdapters() {
         store.set(key, structuredClone(nextValue));
         return true;
       },
+      async compareAndDelete(key, expectedValue) {
+        const exists = store.has(key);
+        if (expectedValue === undefined ? exists : !exists ||
+            JSON.stringify(store.get(key)) !== JSON.stringify(expectedValue)) return false;
+        store.delete(key);
+        return true;
+      },
       subscribe(listener) {
         subscribers.add(listener);
         return () => subscribers.delete(listener);
@@ -96,6 +103,11 @@ test("shared adapter forwards atomic compare-and-set to its storage", async () =
       if (store.get(key) !== expected) return false;
       store.set(key, next);
       return true;
+    },
+    async compareAndDelete(key, expected) {
+      if (store.get(key) !== expected) return false;
+      store.delete(key);
+      return true;
     }
   };
   const transport = {
@@ -108,6 +120,9 @@ test("shared adapter forwards atomic compare-and-set to its storage", async () =
   assert.equal(await adapter.compareAndSet("site.title", "Before", "After"), true);
   assert.equal(await adapter.get("site.title"), "After");
   assert.equal(await adapter.compareAndSet("site.title", "Before", "Stale"), false);
+  assert.equal(await adapter.compareAndDelete("site.title", "After"), true);
+  assert.equal(await adapter.get("site.title"), undefined);
+  assert.equal(await adapter.compareAndDelete("site.title", "After"), false);
   assert.equal(published.length, 0);
 });
 
@@ -118,4 +133,5 @@ test("shared adapter omits compare-and-set when storage does not support it", as
     transport: { async publish() {}, subscribe() { return () => {}; } }
   });
   assert.equal("compareAndSet" in adapter, false);
+  assert.equal("compareAndDelete" in adapter, false);
 });
