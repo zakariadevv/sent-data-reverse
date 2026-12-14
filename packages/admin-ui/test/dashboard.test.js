@@ -83,7 +83,7 @@ test("saves and resets a value through the same-origin bridge", async () => {
   await buttons[1].listeners.click();
   assert.equal(calls.at(-1).options.method, "DELETE");
   assert.deepEqual(JSON.parse(calls.at(-1).options.body), {
-    expectedStoredValueExists: true, expectedStoredValue: "Current"
+    expectedStoredValueExists: true, expectedStoredValue: "Updated"
   });
   assert.equal(input.value, "Default");
   assert.ok(calls.every((call) => !JSON.stringify(call.options).includes("Bearer")));
