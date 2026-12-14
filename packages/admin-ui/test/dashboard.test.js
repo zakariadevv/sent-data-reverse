@@ -37,12 +37,14 @@ test("renders schema fields without HTML interpretation and loads values", async
     calls.push(url);
     const payload = url.endsWith("/schema")
       ? { schema: { "site.title": { type: "string", default: "<script>bad</script>" }, "site.live": { type: "boolean", default: true } } }
-      : { values: { "site.title": "<script>bad</script>", "site.live": true } };
+      : url.endsWith("/stored-values")
+        ? { values: { "site.title": { exists: false }, "site.live": { exists: false } } }
+        : { values: { "site.title": "<script>bad</script>", "site.live": true } };
     return { ok: true, status: 200, json: async () => payload };
   };
   const dashboard = mountSdrAdminUI({ root, fetchImpl });
   await dashboard.ready;
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 3);
   assert.equal(root.children[0].textContent, "SDR settings");
   const labels = walk(root, (node) => node.tagName === "label");
   assert.equal(labels.length, 2);
@@ -61,6 +63,7 @@ test("saves and resets a value through the same-origin bridge", async () => {
     calls.push({ url, options });
     let payload;
     if (url.endsWith("/schema")) payload = { schema: { "site.title": { type: "string", default: "Default" } } };
+    else if (url.endsWith("/stored-values")) payload = { values: { "site.title": { exists: true, value: "Current" } } };
     else if (url.endsWith("/values")) payload = { values: { "site.title": "Current" } };
     else if (options.method === "PUT") payload = { value: JSON.parse(options.body).value };
     else payload = { value: "Default", reset: true };
@@ -74,7 +77,9 @@ test("saves and resets a value through the same-origin bridge", async () => {
   await buttons[0].listeners.click();
   assert.equal(calls.at(-1).options.method, "PUT");
   assert.equal(calls.at(-1).options.headers["x-csrf-token"], "csrf");
-  assert.equal(JSON.parse(calls.at(-1).options.body).value, "Updated");
+  assert.deepEqual(JSON.parse(calls.at(-1).options.body), {
+    value: "Updated", expectedStoredValueExists: true, expectedStoredValue: "Current"
+  });
   await buttons[1].listeners.click();
   assert.equal(calls.at(-1).options.method, "DELETE");
   assert.equal(input.value, "Default");
