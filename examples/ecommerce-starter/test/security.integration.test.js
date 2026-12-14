@@ -435,4 +435,32 @@ test("image uploads require an admin session and CSRF token, and media is served
 
   const missing = await fetch(`${base}/media/../server.js`);
   assert.notEqual(missing.status, 200);
+
+  const anonymousDelete = await fetch(`${base}/admin/images/${result.url.split("/").at(-1)}`, { method: "DELETE" });
+  assert.equal(anonymousDelete.status, 401);
+
+  const csrfDeniedDelete = await fetch(`${base}/admin/images/${result.url.split("/").at(-1)}`, {
+    method: "DELETE",
+    headers: { cookie }
+  });
+  assert.equal(csrfDeniedDelete.status, 403);
+
+  const deleted = await fetch(`${base}/admin/images/${result.url.split("/").at(-1)}`, {
+    method: "DELETE",
+    headers: { cookie, "x-csrf-token": csrfToken }
+  });
+  assert.equal(deleted.status, 200);
+  assert.deepEqual(await deleted.json(), { deleted: true });
+
+  const deletedMedia = await fetch(new URL(result.url, base));
+  assert.equal(deletedMedia.status, 404);
+  const usageAfterDelete = await fetch(`${base}/admin/image-usage`, { headers: { cookie } });
+  assert.equal(usageAfterDelete.status, 200);
+  assert.equal((await usageAfterDelete.json()).count, 0);
+
+  const deleteMissing = await fetch(`${base}/admin/images/${result.url.split("/").at(-1)}`, {
+    method: "DELETE",
+    headers: { cookie, "x-csrf-token": csrfToken }
+  });
+  assert.equal(deleteMissing.status, 404);
 });

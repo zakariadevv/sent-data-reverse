@@ -186,6 +186,17 @@ const server = createServer(async (request, response) => {
         return sendJson(response, error.statusCode || 400, { error: error.message || "Image upload failed." });
       }
     }
+    const deleteImageMatch = pathname.match(/^[/]admin[/]images[/]([^/]+)$/);
+    if (deleteImageMatch && request.method === "DELETE") {
+      if (request.session?.user?.canManageStore !== true) return sendJson(response, 401, { error: "Unauthorized" });
+      const csrf = request.headers["x-csrf-token"];
+      if (typeof csrf !== "string" || !safeEqual(csrf, request.session.csrfToken)) {
+        return sendJson(response, 403, { error: "Invalid CSRF token." });
+      }
+      const deleted = await imageStorage.delete(deleteImageMatch[1]);
+      if (!deleted) return sendJson(response, 404, { error: "Image not found." });
+      return sendJson(response, 200, { deleted: true });
+    }
     const mediaMatch = pathname.match(/^[/]media[/]([^/]+)$/);
     if (mediaMatch && request.method === "GET") {
       const media = await imageStorage.get(mediaMatch[1]);
