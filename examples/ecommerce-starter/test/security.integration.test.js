@@ -29,7 +29,9 @@ async function startStarter(t, options = {}) {
       SDR_DATA_DIR: dataDirectory,
       NODE_ENV: "test",
       ...(options.sessionMaxActive ? { SDR_SESSION_MAX_ACTIVE: String(options.sessionMaxActive) } : {}),
-      ...(options.sessionTtlMs ? { SDR_SESSION_TTL_MS: String(options.sessionTtlMs) } : {})
+      ...(options.sessionTtlMs ? { SDR_SESSION_TTL_MS: String(options.sessionTtlMs) } : {}),
+      ...(options.loginMaxTrackedAddresses ? { SDR_LOGIN_MAX_TRACKED_ADDRESSES: String(options.loginMaxTrackedAddresses) } : {}),
+      ...(options.loginWindowMs ? { SDR_LOGIN_WINDOW_MS: String(options.loginWindowMs) } : {})
     },
     stdio: ["ignore", "pipe", "pipe"]
   });
@@ -339,4 +341,38 @@ test("expired demo sessions are purged before checking session capacity", async 
   const secondLogin = await login();
   assert.equal(secondLogin.status, 303);
   assert.ok(secondLogin.headers.get("set-cookie"));
+});
+
+test("demo login limiter bounds tracked addresses and reclaims expired buckets", async t => {
+  const { base, password } = await startStarter(t, {
+    loginMaxTrackedAddresses: 1,
+    loginWindowMs: 500
+  });
+  const secondAddress = base.replace("127.0.0.1", "127.0.0.2");
+
+  const firstFailure = await fetch(`${base}/admin/login`, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ password: "incorrect-password" }),
+    redirect: "manual"
+  });
+  assert.equal(firstFailure.status, 401);
+
+  const blockedAddress = await fetch(`${secondAddress}/admin/login`, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ password }),
+    redirect: "manual"
+  });
+  assert.equal(blockedAddress.status, 429);
+  assert.ok(Number(blockedAddress.headers.get("retry-after")) > 0);
+
+  await new Promise(resolve => setTimeout(resolve, 650));
+  const admittedAddress = await fetch(`${secondAddress}/admin/login`, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ password }),
+    redirect: "manual"
+  });
+  assert.equal(admittedAddress.status, 303);
 });
