@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "start": "node server.js",
-    "check": "node --check server.js && node --check schema.js"
+    "check": "node --check server.js && node --check schema.js && node --check image-storage.js"
   },
   "dependencies": {
     "@sdr/admin": "0.1.0",
