@@ -45,7 +45,7 @@ test("two SDR instances share values and notifications through a real Redis serv
     let subscriberCount = 0;
     while (Date.now() < deadline) {
       const subscriptions = await publisherA.pubSubNumSub(channel);
-      subscriberCount = subscriptions[0]?.[1] ?? 0;
+      subscriberCount = subscriptions[channel] ?? 0;
       if (subscriberCount >= 1) break;
       await new Promise((resolve) => setTimeout(resolve, 10));
     }
