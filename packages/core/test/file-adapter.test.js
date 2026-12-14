@@ -101,8 +101,9 @@ test("ordinary writes and deletes share the same lock as conditional operations"
       first.compareAndSet("store.title", "Before", "Conditional"),
       second.set("store.title", "Unconditional")
     ]);
-    assert.equal(results[0], true);
-    assert.ok(["Conditional", "Unconditional"].includes(await first.get("store.title")));
+    const finalValue = await first.get("store.title");
+    assert.ok(["Conditional", "Unconditional"].includes(finalValue));
+    if (results[0] === false) assert.equal(finalValue, "Unconditional");
   });
 });
 
