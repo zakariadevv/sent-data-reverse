@@ -132,7 +132,27 @@ export function createSdrAdminHandler({
         });
       }
       if (request.method === "DELETE") {
-        return send(response, 200, { key, value: await admin.resetValue(key), reset: true });
+        const hasBody = Number(request.headers["content-length"] || 0) > 0 || Boolean(request.headers["transfer-encoding"]);
+        const options = {};
+        if (hasBody) {
+          const body = await readJson(request, maxBodyBytes);
+          if (!body || typeof body !== "object" || Array.isArray(body)) {
+            return send(response, 400, { error: "Reset body must be a JSON object." });
+          }
+          if (Object.hasOwn(body, "expectedStoredValueExists")) {
+            if (typeof body.expectedStoredValueExists !== "boolean") {
+              return send(response, 400, { error: '"expectedStoredValueExists" must be a boolean.' });
+            }
+            options.expectedStoredValueExists = body.expectedStoredValueExists;
+            if (body.expectedStoredValueExists) {
+              if (!Object.hasOwn(body, "expectedStoredValue")) {
+                return send(response, 400, { error: '"expectedStoredValue" is required when it exists.' });
+              }
+              options.expectedStoredValue = body.expectedStoredValue;
+            }
+          }
+        }
+        return send(response, 200, { key, value: await admin.resetValue(key, options), reset: true });
       }
       response.setHeader("allow", "GET, PUT, DELETE");
       return send(response, 405, { error: "Method not allowed" });
