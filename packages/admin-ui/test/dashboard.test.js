@@ -383,11 +383,11 @@ test("edits product catalog with structured fields instead of JSON", async () =>
   const imageStatus = walk(root, (node) => node.className === "sdr-product-image-status")[0];
   assert.equal(imageStatus.textContent, "Missing product image.");
   const summary = walk(root, (node) => node.className === "sdr-product-image-summary")[0];
-  assert.equal(summary.textContent, "1 of 1 products are missing images.");
+  assert.equal(summary.textContent, "1 missing image(s); 0 invalid image URL(s).");
   productInputs[4].value = "https://cdn.example.com/mug.jpg";
   productInputs[4].listeners.input();
   assert.equal(imageStatus.textContent, "Product image assigned.");
-  assert.equal(summary.textContent, "All 1 products have images.");
+  assert.equal(summary.textContent, "All 1 products have valid images.");
   productInputs[4].value = "";
   productInputs[4].listeners.input();
   assert.equal(imageStatus.textContent, "Missing product image.");
@@ -419,11 +419,11 @@ test("adds and removes products in the structured catalog editor", async () => {
   await buttons.find((button) => button.textContent === "Add product").listeners.click();
   assert.equal(walk(root, (node) => node.tagName === "input" && node.type !== "file").length, 10);
   const summary = walk(root, (node) => node.className === "sdr-product-image-summary")[0];
-  assert.equal(summary.textContent, "2 of 2 products are missing images.");
+  assert.equal(summary.textContent, "2 missing image(s); 0 invalid image URL(s).");
   buttons = walk(root, (node) => node.tagName === "button");
   await buttons.find((button) => button.textContent === "Remove product").listeners.click();
   assert.equal(walk(root, (node) => node.tagName === "input" && node.type !== "file").length, 5);
-  assert.equal(summary.textContent, "1 of 1 products are missing images.");
+  assert.equal(summary.textContent, "1 missing image(s); 0 invalid image URL(s).");
   dashboard.destroy();
 });
 
