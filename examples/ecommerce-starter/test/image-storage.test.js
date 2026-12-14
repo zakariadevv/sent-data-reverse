@@ -23,10 +23,10 @@ test("stores and retrieves validated image bytes with an opaque public URL", asy
 test("rejects spoofed formats, unsupported types, and oversized images", async () => {
   const directory = await mkdtemp(path.join(tmpdir(), "sdr-images-"));
   try {
-    const storage = createLocalImageStorageAdapter({ directory, maxBytes: 8 });
+    const storage = createLocalImageStorageAdapter({ directory, maxBytes: 16 });
     await assert.rejects(storage.put({ bytes: Buffer.from("not png!"), contentType: "image/png" }), /valid JPEG/);
     await assert.rejects(storage.put({ bytes: png, contentType: "image/svg+xml" }), /valid JPEG/);
-    await assert.rejects(storage.put({ bytes: Buffer.alloc(9), contentType: "image/png" }), /upload limit/);
+    await assert.rejects(storage.put({ bytes: Buffer.alloc(17), contentType: "image/png" }), /upload limit/);
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
 
