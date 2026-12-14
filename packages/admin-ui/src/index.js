@@ -53,7 +53,7 @@ function createProductListEditor(document, initialValue, uploadImage) {
       function updateImagePreview() {
         const value = controls.imageUrl.value.trim();
         let safeUrl = false;
-        if (/^\\/media\\/[0-9a-f-]{36}\\.(?:jpg|png|gif|webp)$/i.test(value)) {
+        if (/^[/]media[/][0-9a-f-]{36}[.](?:jpg|png|gif|webp)$/i.test(value)) {
           safeUrl = true;
         } else if (value) {
           try {
