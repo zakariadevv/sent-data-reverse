@@ -255,3 +255,26 @@ test("two authenticated admin sessions cannot overwrite the same stale stored va
   assert.equal(afterResetResponse.status, 200);
   assert.deepEqual((await afterResetResponse.json()).values["store.name"], { exists: false });
 });
+
+test("demo admin login rate-limits repeated failed attempts by remote address", async t => {
+  const { base, password } = await startStarter(t);
+
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const response = await fetch(`${base}/admin/login`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ password: "incorrect-password" }),
+      redirect: "manual"
+    });
+    assert.equal(response.status, 401);
+  }
+
+  const limited = await fetch(`${base}/admin/login`, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ password }),
+    redirect: "manual"
+  });
+  assert.equal(limited.status, 429);
+  assert.ok(Number(limited.headers.get("retry-after")) > 0);
+});
