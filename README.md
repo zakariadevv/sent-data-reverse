@@ -138,7 +138,7 @@ const server = createServer(createSdrHandler({
 server.listen(3000);
 ```
 
-All routes require an `Authorization: Bearer <token>` header. The token must contain at least 32 characters. Routes include `GET /sdr/schema`, `GET /sdr/values`, `GET /sdr/stored-values` (raw override state, including whether each key has an override), `GET /sdr/values/:key`, `PUT /sdr/values/:key`, and `DELETE /sdr/values/:key` to restore the schema default. The default request-body limit is 64 KiB. A conditional PUT can include `expectedStoredValueExists` and, when true, `expectedStoredValue`; stale writes return HTTP 409 with code `SDR_CONFLICT`. Conditional writes require an adapter with atomic `compareAndSet`; unsupported adapters return HTTP 501.
+All routes require an `Authorization: Bearer <token>` header. The token must contain at least 32 characters. Routes include `GET /sdr/schema`, `GET /sdr/values`, `GET /sdr/stored-values` (raw override state, including whether each key has an override), `GET /sdr/values/:key`, `PUT /sdr/values/:key`, and `DELETE /sdr/values/:key` to restore the schema default. The default request-body limit is 64 KiB. A conditional PUT can include `expectedStoredValueExists` and, when true, `expectedStoredValue`; conditional DELETE (reset) accepts the same expectation fields in its JSON body. Stale updates or resets return HTTP 409 with code `SDR_CONFLICT`. Conditional writes require atomic `compareAndSet`, and conditional resets require atomic `compareAndDelete`; unsupported adapters return HTTP 501.
 
 Deploy behind HTTPS, keep the token server-side, and never embed it in browser JavaScript. The handler does not enable CORS or provide user accounts, roles, token rotation, rate limiting, or audit logs. Those are deployment/application responsibilities before exposing an admin panel to multiple users.
 
@@ -231,7 +231,7 @@ const server = createServer(createSdrAdminHandler({
 server.listen(3000);
 ```
 
-The bridge provides `GET /sdr/admin-api/schema`, `GET /sdr/admin-api/values`, `GET /sdr/admin-api/stored-values`, and per-key GET/PUT/DELETE routes. Conditional PUT requests forward the expected raw stored value; a stale update is returned as HTTP 409 so the UI can reload instead of silently overwriting another editor's change. Its authorization callback is called for every matching request. It does not create users, sessions, roles, CSRF defenses, or rate limits. Do not use a placeholder authorization callback in production; connect it to the application's established identity system and protect cookie-authenticated writes against CSRF. The bridge does not enable CORS.
+The bridge provides `GET /sdr/admin-api/schema`, `GET /sdr/admin-api/values`, `GET /sdr/admin-api/stored-values`, and per-key GET/PUT/DELETE routes. Conditional PUT and DELETE requests forward the expected raw stored value; stale saves or resets are returned as HTTP 409 so the UI can reload instead of silently overwriting another editor's change. Its authorization callback is called for every matching request. It does not create users, sessions, roles, CSRF defenses, or rate limits. Do not use a placeholder authorization callback in production; connect it to the application's established identity system and protect cookie-authenticated writes against CSRF. The bridge does not enable CORS.
 
 
 ## Browser admin dashboard
@@ -255,7 +255,7 @@ const dashboard = mountSdrAdminUI({
 // dashboard.destroy();
 ```
 
-The dashboard uses same-origin credentials and never accepts or stores an SDR bearer token. It loads raw override metadata and sends conditional writes, so if another editor changes a value first, it receives the conflict and reloads the latest state for review. This protection requires an atomic compare-and-set storage adapter; the local file adapter does not currently provide cross-process compare-and-set. The application bridge must be mounted on the server and its `authorize` callback must check the real user session and permissions on every request. The host application must also enforce CSRF protection for cookie-authenticated writes. Object and array values are edited as JSON. This is a functional starter UI, not a complete identity provider, multi-user role system, audit log, or production visual design system.
+The dashboard uses same-origin credentials and never accepts or stores an SDR bearer token. It loads raw override metadata and sends conditional saves and resets, so if another editor changes a value first, it receives the conflict and reloads the latest state for review. This protection requires an atomic compare-and-set storage adapter; the local file adapter does not currently provide cross-process compare-and-set. The application bridge must be mounted on the server and its `authorize` callback must check the real user session and permissions on every request. The host application must also enforce CSRF protection for cookie-authenticated writes. Object and array values are edited as JSON. This is a functional starter UI, not a complete identity provider, multi-user role system, audit log, or production visual design system.
 
 
 ## Try the integrated e-commerce starter
