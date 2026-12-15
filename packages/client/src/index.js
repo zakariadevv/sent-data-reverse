@@ -56,6 +56,10 @@ export function connectSdr({
   let lastSnapshot;
   let nextDelay = pollInterval;
 
+  function reportError(error) {
+    try { onError(error); } catch { /* Consumer error handlers must not break transport recovery. */ }
+  }
+
   async function refresh() {
     if (stopped) return {};
     if (inFlight) return inFlight;
@@ -75,13 +79,13 @@ export function connectSdr({
         throw new TypeError("SDR public endpoint returned an invalid values object.");
       }
       for (const element of root.querySelectorAll("[data-sdr]")) {
-        try { readBinding(element, payload.values); } catch (error) { onError(error); }
+        try { readBinding(element, payload.values); } catch (error) { reportError(error); }
       }
       if (stopped) return {};
       const snapshot = JSON.stringify(payload.values);
       if (snapshot !== lastSnapshot) {
         lastSnapshot = snapshot;
-        try { onUpdate(payload.values); } catch (error) { onError(error); }
+        try { onUpdate(payload.values); } catch (error) { reportError(error); }
       }
       return payload.values;
     })();
@@ -103,7 +107,7 @@ export function connectSdr({
   function schedule() {
     if (stopped || pollInterval === 0) return;
     timer = setTimeout(async () => {
-      try { await refresh(); } catch (error) { onError(error); }
+      try { await refresh(); } catch (error) { reportError(error); }
       schedule();
     }, nextDelay);
   }
@@ -127,24 +131,24 @@ export function connectSdr({
             throw new TypeError("SDR events endpoint returned an invalid values object.");
           }
           for (const element of root.querySelectorAll("[data-sdr]")) {
-            try { readBinding(element, payload.values); } catch (error) { onError(error); }
+            try { readBinding(element, payload.values); } catch (error) { reportError(error); }
           }
           const snapshot = JSON.stringify(payload.values);
           if (snapshot !== lastSnapshot) {
             lastSnapshot = snapshot;
-            try { onUpdate(payload.values); } catch (error) { onError(error); }
+            try { onUpdate(payload.values); } catch (error) { reportError(error); }
           }
           if (!hasInitialSnapshot) {
             hasInitialSnapshot = true;
             resolveReady(payload.values);
           }
         } catch (error) {
-          onError(error);
+          reportError(error);
           if (!hasInitialSnapshot) rejectReady(error);
         }
       });
       source.onerror = () => {
-        if (!stopped) onError(new Error("SDR event stream disconnected; EventSource will retry automatically."));
+        if (!stopped) reportError(new Error("SDR event stream disconnected; EventSource will retry automatically."));
       };
     } catch (error) {
       rejectReady(error);
@@ -165,7 +169,7 @@ export function connectSdr({
     schedule();
     return values;
   }).catch((error) => {
-    onError(error);
+    reportError(error);
     schedule();
     throw error;
   });

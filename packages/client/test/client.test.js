@@ -227,3 +227,26 @@ test("SSE transport reconciles to the latest snapshot after a reconnect", async 
   client.stop();
   assert.equal(instance.closed, true);
 });
+
+
+test("a throwing onError callback cannot stop polling recovery", async () => {
+  let attempts = 0;
+  const updates = [];
+  const client = connectSdr({
+    root: root([]),
+    pollInterval: 5,
+    maxRetryInterval: 10,
+    onError: () => { throw new Error("consumer logger failed"); },
+    onUpdate: values => updates.push(values["site.title"]),
+    fetchImpl: async () => {
+      attempts += 1;
+      if (attempts === 1) return { ok: false, status: 503 };
+      return { ok: true, json: async () => ({ values: { "site.title": "Recovered safely" } }) };
+    }
+  });
+  await assert.rejects(client.ready, /503/);
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.ok(attempts >= 2);
+  assert.deepEqual(updates, ["Recovered safely"]);
+  client.stop();
+});
