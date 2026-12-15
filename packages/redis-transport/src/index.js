@@ -16,7 +16,7 @@ function serializeEventValue(value, ancestors = new WeakSet(), depth = 0) {
     for (const key of Reflect.ownKeys(value)) {
       if (typeof key !== "string") return invalid();
       if (array && key === "length") continue;
-      if (array && (!/^(0|[1-9]\\d*)$/.test(key) || Number(key) >= value.length)) return invalid();
+      if (array && (!/^(0|[1-9]\d*)$/.test(key) || Number(key) >= value.length)) return invalid();
       const descriptor = Object.getOwnPropertyDescriptor(value, key);
       if (!descriptor || !Object.hasOwn(descriptor, "value") || descriptor.enumerable !== true) return invalid();
       entries.push([key, descriptor.value]);
