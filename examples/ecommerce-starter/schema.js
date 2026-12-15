@@ -63,18 +63,21 @@ export const storeSchema = {
     ],
     public: true,
     validate: (items) => {
+      if (!Array.isArray(items)) return "The product catalog must be an array.";
       if (items.length > 100) return "The catalog cannot contain more than 100 products.";
       const ids = new Set();
+      const allowedKeys = new Set(["id", "name", "description", "price", "imageUrl"]);
       for (const item of items) {
         if (!item || typeof item !== "object" || Array.isArray(item)) return "Each product must be an object.";
+        if (Object.keys(item).some((key) => !allowedKeys.has(key))) return "Products contain unsupported fields.";
         if (typeof item.id !== "string" || !/^[a-z0-9-]{1,64}$/.test(item.id)) return "Each product needs a safe id.";
         if (ids.has(item.id)) return "Product ids must be unique.";
         ids.add(item.id);
-        if (typeof item.name !== "string" || item.name.length < 1 || item.name.length > 100) return "Product names must be 1-100 characters.";
+        if (typeof item.name !== "string" || item.name.trim().length < 1 || item.name.length > 100) return "Product names must contain 1-100 characters and cannot be blank.";
         if (typeof item.description !== "string" || item.description.length > 500) return "Product descriptions must be at most 500 characters.";
         if (typeof item.price !== "number" || !Number.isFinite(item.price) || item.price < 0 || item.price > 1000000) return "Product prices must be between 0 and 1,000,000.";
         if (item.imageUrl !== undefined) {
-          if (typeof item.imageUrl !== "string" || item.imageUrl.length > 2048) return "Product image URLs must be strings of at most 2,048 characters.";
+          if (typeof item.imageUrl !== "string" || item.imageUrl.length > 2048 || item.imageUrl !== item.imageUrl.trim()) return "Product image URLs must be trimmed strings of at most 2,048 characters.";
           if (item.imageUrl.startsWith("/media/")) {
             if (!/^[/]media[/][0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}[.](?:jpg|png|gif|webp)$/i.test(item.imageUrl)) return "Product image URLs must use a valid local media path.";
           } else {
