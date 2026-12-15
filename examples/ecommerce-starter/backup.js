@@ -18,7 +18,7 @@ function isRecord(value) {
     return Reflect.ownKeys(value).every(key => {
       if (typeof key !== "string") return false;
       const descriptor = Object.getOwnPropertyDescriptor(value, key);
-      return Boolean(descriptor && Object.hasOwn(descriptor, "value"));
+      return Boolean(descriptor && descriptor.enumerable === true && Object.hasOwn(descriptor, "value"));
     });
   } catch {
     // Proxies and exotic objects are not valid backup documents.

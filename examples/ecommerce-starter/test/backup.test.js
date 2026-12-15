@@ -253,3 +253,24 @@ test("rejects non-canonical timestamps and non-JSON backup objects without invok
   );
   assert.deepEqual(await sdr.values(), { "store.name": "Safe", "store.currency": "USD" });
 });
+
+
+test("rejects hidden backup properties instead of silently ignoring them", async () => {
+  const sdr = makeSdr({ "store.name": "Safe", "store.currency": "USD" });
+  const backup = {
+    format: "sdr-store-backup",
+    version: 1,
+    createdAt: "2026-12-14T12:00:00.000Z",
+    values: { "store.name": "Changed", "store.currency": "MAD" }
+  };
+  Object.defineProperty(backup.values, "hidden", {
+    configurable: true,
+    enumerable: false,
+    value: "must not be ignored"
+  });
+  await assert.rejects(
+    restoreStoreBackup({ sdr, schema, backup }),
+    error => error.statusCode === 400
+  );
+  assert.deepEqual(await sdr.values(), { "store.name": "Safe", "store.currency": "USD" });
+});
