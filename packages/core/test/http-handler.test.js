@@ -168,8 +168,8 @@ test("public SSE stream sends initial public snapshot and later public updates o
       const chunk = await reader.read();
       received += decoder.decode(chunk.value, { stream: true });
     }
-    assert.ok(received.includes("event: update\\ndata: "), "SSE event must contain separate event and data lines");
-    assert.ok(received.includes("\\n\\n"), "SSE events must end with a blank line");
+    assert.ok(received.includes("event: update\ndata: "), "SSE event must contain separate event and data lines");
+    assert.ok(received.includes("\n\n"), "SSE events must end with a blank line");
     assert.doesNotMatch(received, /site\.enabled|site\.settings/);
     await request(base, "/sdr/values/site.title", { method: "PUT", body: { value: "Changed live" } });
     while (!received.includes("Changed live")) {
@@ -177,7 +177,7 @@ test("public SSE stream sends initial public snapshot and later public updates o
       received += decoder.decode(chunk.value, { stream: true });
     }
     assert.match(received, /Changed live/);
-    assert.ok(received.includes("\\n\\n"), "updated SSE event must end with a blank line");
+    assert.ok(received.includes("\n\n"), "updated SSE event must end with a blank line");
     await reader.cancel();
   });
 });
