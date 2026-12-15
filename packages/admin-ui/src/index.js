@@ -265,7 +265,9 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
         upload.disabled = true;
         try {
           const result = await uploadImage(file);
-          if (!result || typeof result.url !== "string" || !result.url.startsWith("/media/")) throw new Error("Image upload returned an invalid URL.");
+          if (!result || typeof result.url !== "string" || !/^[/]media[/][0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}[.](?:jpg|png|gif|webp)$/i.test(result.url)) {
+            throw new Error("Image upload returned an invalid media path.");
+          }
           controls.imageUrl.value = result.url;
           updateImagePreview();
           uploadStatus.textContent = "Image uploaded. Save the product to publish it.";

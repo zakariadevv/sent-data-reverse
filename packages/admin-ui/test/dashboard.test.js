@@ -450,13 +450,14 @@ test("adds and removes products in the structured catalog editor", async () => {
 test("uploads a product image through the authenticated image endpoint", async () => {
   const root = fakeRoot();
   const calls = [];
+  let uploadedUrl = "/media/123e4567-e89b-12d3-a456-426614174000.png";
   const initial = [{ id: "bag", name: "Bag", description: "", price: 2 }];
   const fetchImpl = async (url, options = {}) => {
     calls.push({ url, options });
     if (url.endsWith("/schema")) return { ok: true, status: 200, json: async () => ({ schema: { "products.catalog": { type: "array", editor: "products", default: initial } } }) };
     if (url.endsWith("/stored-values")) return { ok: true, status: 200, json: async () => ({ values: { "products.catalog": { exists: false } } }) };
     if (url.endsWith("/values") && !options.method) return { ok: true, status: 200, json: async () => ({ values: { "products.catalog": initial } }) };
-    if (url.endsWith("/images") && options.method === "POST") return { ok: true, status: 201, json: async () => ({ id: "image.png", url: "/media/image.png" }) };
+    if (url.endsWith("/images") && options.method === "POST") return { ok: true, status: 201, json: async () => ({ id: "123e4567-e89b-12d3-a456-426614174000.png", url: uploadedUrl }) };
     throw new Error("Unexpected request");
   };
   const dashboard = mountSdrAdminUI({ root, fetchImpl, headers: () => ({ "x-csrf-token": "csrf" }) });
@@ -468,7 +469,14 @@ test("uploads a product image through the authenticated image endpoint", async (
   assert.equal(calls.at(-1).url, "/sdr/images");
   assert.equal(calls.at(-1).options.headers["x-csrf-token"], "csrf");
   assert.equal(calls.at(-1).options.headers["content-type"], "image/png");
-  assert.equal(walk(root, (node) => node.tagName === "input" && node.type === "text").at(-1).value, "/media/image.png");
+  const imageUrl = walk(root, (node) => node.tagName === "input" && node.type === "text").at(-1);
+  assert.equal(imageUrl.value, uploadedUrl);
+  assert.deepEqual(root.ownerDocument.dispatchedEvents, ["sdr:image-storage-updated"]);
+
+  uploadedUrl = "/media/not-a-canonical-id.png";
+  await upload.listeners.click();
+  assert.equal(imageUrl.value, "/media/123e4567-e89b-12d3-a456-426614174000.png");
+  assert.match(walk(root, node => node.tagName === "small" && node.textContent.includes("invalid media path"))[0].textContent, /invalid media path/i);
   assert.deepEqual(root.ownerDocument.dispatchedEvents, ["sdr:image-storage-updated"]);
   dashboard.destroy();
 });
