@@ -202,3 +202,27 @@ test("rejects object accessors and properties that JSON serialization would omit
   }
   assert.equal(getterCalls, 0);
 });
+
+
+test("rejects sparse arrays nested inside object values", async () => {
+  const sdr = createSdr({ schema, adapter: memoryAdapter() });
+  const sparse = new Array(2);
+  sparse[1] = "present";
+  await assert.rejects(
+    sdr.setValue("site.settings", { items: sparse }),
+    /must be of type "object"/
+  );
+  await sdr.setValue("site.settings", { items: ["first", "second"] });
+  assert.deepEqual(await sdr.value("site.settings"), { items: ["first", "second"] });
+});
+
+test("rejects object proxies whose reflection traps throw", async () => {
+  const sdr = createSdr({ schema, adapter: memoryAdapter() });
+  const hostile = new Proxy({}, {
+    ownKeys() { throw new Error("reflection trap"); }
+  });
+  await assert.rejects(
+    sdr.setValue("site.settings", hostile),
+    /must be of type "object"/
+  );
+});

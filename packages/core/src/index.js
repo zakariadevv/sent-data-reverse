@@ -48,6 +48,12 @@ function isPlainJsonObject(value, root = true, ancestors = new WeakSet(), depth 
   }
   if (ancestors.has(value)) return false;
   ancestors.add(value);
+  // Sparse arrays serialize holes as null, silently changing the supplied value.
+  if (Array.isArray(value)) {
+    for (let index = 0; index < value.length; index += 1) {
+      if (!Object.hasOwn(value, String(index))) return false;
+    }
+  }
   for (const key of Reflect.ownKeys(value)) {
     if (typeof key !== "string") return false;
     if (Array.isArray(value) && key === "length") continue;
@@ -72,7 +78,13 @@ function matchesType(value, type) {
   if (value === null) return false;
   if (type === "array") return Array.isArray(value);
   if (type === "object") {
-    return isPlainJsonObject(value);
+    // Proxies can throw from reflection traps; malformed input must fail validation,
+    // not leak an implementation-specific exception from the validator.
+    try {
+      return isPlainJsonObject(value);
+    } catch {
+      return false;
+    }
   }
   if (typeof value !== type) return false;
   if (type === "number") return Number.isFinite(value);
