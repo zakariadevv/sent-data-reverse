@@ -60,6 +60,17 @@ test("validates product catalog constraints before sending a save request", asyn
   };
   const dashboard = mountSdrAdminUI({ root, fetchImpl });
   await dashboard.ready;
+  const productInputs = walk(root, node => node.tagName === "input" && node.name?.startsWith("product-"));
+  const validationMessages = walk(root, node => node.className === "sdr-product-validation-status");
+  assert.equal(validationMessages.length, 2);
+  for (const input of productInputs) {
+    assert.ok(input.getAttribute("id"));
+    assert.equal(input.getAttribute("aria-describedby"), input.name.replace(/-([^-]+)$/, "-validation"));
+  }
+  assert.deepEqual(
+    productInputs.map(input => input.getAttribute("id")),
+    [...new Set(productInputs.map(input => input.getAttribute("id")))]
+  );
   const inputs = () => walk(root, node => node.tagName === "input" && node.type !== "file");
   const save = () => walk(root, node => node.tagName === "button").find(node => node.textContent === "Save");
   const status = () => walk(root, node => node.tagName === "p" && node.getAttribute("role") === "status")[0];

@@ -107,13 +107,19 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
       const controls = {};
       const validationStatus = element(document, "small", {
         className: "sdr-product-validation-status",
+        id: `sdr-product-${index}-validation`,
         role: "status",
         "aria-live": "polite"
       });
       const limits = { id: 64, name: 100, description: 500, imageUrl: 2048 };
       for (const [key, label, type] of fields) {
         const wrapper = element(document, "label", { className: "sdr-product-field" }, label);
-        const input = element(document, "input", { type, name: `product-${index}-${key}` });
+        const input = element(document, "input", {
+          type,
+          id: `sdr-product-${index}-${key}`,
+          name: `product-${index}-${key}`,
+          "aria-describedby": `sdr-product-${index}-validation`
+        });
         if (limits[key]) input.setAttribute("maxlength", String(limits[key]));
         if (key === "price") {
           input.setAttribute("min", "0");
