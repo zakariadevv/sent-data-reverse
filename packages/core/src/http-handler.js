@@ -99,7 +99,12 @@ export function createSdrHandler({ sdr, token, maxBodyBytes = DEFAULT_BODY_LIMIT
         if (closed) return;
         closed = true;
         clearInterval(heartbeat);
-        unsubscribe?.();
+        try {
+          const result = unsubscribe?.();
+          if (result && typeof result.then === "function") result.catch(() => {});
+        } catch {
+          // Teardown must not throw from an HTTP close/error event handler.
+        }
       };
       const writeChunk = async (chunk) => {
         if (closed || response.destroyed) return;

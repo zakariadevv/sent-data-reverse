@@ -374,3 +374,28 @@ test("public SSE releases its subscription when the client disconnects", async (
     await unsubscribed;
   }, { sdr });
 });
+
+
+test("public SSE contains synchronous and asynchronous unsubscribe failures", async () => {
+  for (const unsubscribe of [
+    () => { throw new Error("sync teardown failure"); },
+    () => Promise.reject(new Error("async teardown failure"))
+  ]) {
+    const registry = createSdr({
+      schema: { "site.title": { type: "string", default: "Hello", public: true } },
+      adapter: new MapAdapter()
+    });
+    const sdr = {
+      ...registry,
+      subscribe() { return unsubscribe; }
+    };
+    await withServer(async (base) => {
+      const response = await fetch(base + "/sdr/public/events");
+      const reader = response.body.getReader();
+      const first = await reader.read();
+      assert.equal(first.done, false);
+      await reader.cancel();
+      await new Promise((resolve) => setImmediate(resolve));
+    }, { sdr });
+  }
+});
