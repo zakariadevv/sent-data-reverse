@@ -361,8 +361,8 @@ test("public SSE releases its subscription when the client disconnects", async (
   });
   const sdr = new Proxy(registry, {
     get(target, property, receiver) {
-      if (property === "subscribe") return () => resolveUnsubscribe;
-      return Reflect.get(target, property, receiver);
+      if (property === "subscribe") return () => () => resolveUnsubscribe();
+      return Reflect.get(target, property, target);
     }
   });
   await withServer(async (base) => {
