@@ -26,6 +26,27 @@ function isRecord(value) {
   }
 }
 
+function snapshotRecord(value) {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
+  try {
+    const prototype = Object.getPrototypeOf(value);
+    if (prototype !== Object.prototype && prototype !== null) return undefined;
+    const snapshot = Object.create(null);
+    for (const key of Reflect.ownKeys(value)) {
+      if (typeof key !== "string") return undefined;
+      const descriptor = Object.getOwnPropertyDescriptor(value, key);
+      if (!descriptor || descriptor.enumerable !== true || !Object.hasOwn(descriptor, "value")) {
+        return undefined;
+      }
+      // Read the descriptor once. Never re-trigger a potentially hostile Proxy get trap.
+      snapshot[key] = descriptor.value;
+    }
+    return snapshot;
+  } catch {
+    return undefined;
+  }
+}
+
 function hasExactKeys(value, expected) {
   const actual = Object.keys(value).sort();
   const wanted = [...expected].sort();
@@ -62,16 +83,19 @@ export async function restoreStoreBackup({ sdr, schema, backup }) {
   if (!sdr || typeof sdr.setValue !== "function" || typeof sdr.values !== "function") {
     throw new TypeError("sdr must expose setValue() and values().");
   }
-  if (!isRecord(schema) || !isRecord(backup) ||
-      backup.format !== BACKUP_FORMAT || backup.version !== BACKUP_VERSION ||
-      !isCanonicalTimestamp(backup.createdAt) ||
-      !isRecord(backup.values) ||
-      !hasExactKeys(backup, ["format", "version", "createdAt", "values"])) {
+  if (!isRecord(schema)) throw invalidBackup("Invalid SDR backup document.");
+  const envelope = snapshotRecord(backup);
+  if (!envelope ||
+      envelope.format !== BACKUP_FORMAT || envelope.version !== BACKUP_VERSION ||
+      !isCanonicalTimestamp(envelope.createdAt) ||
+      !hasExactKeys(envelope, ["format", "version", "createdAt", "values"])) {
     throw invalidBackup("Invalid SDR backup document.");
   }
+  const values = snapshotRecord(envelope.values);
+  if (!values) throw invalidBackup("Invalid SDR backup document.");
 
   const keys = Object.keys(schema).sort();
-  const backupKeys = Object.keys(backup.values).sort();
+  const backupKeys = Object.keys(values).sort();
   if (keys.length !== backupKeys.length || keys.some((key, index) => key !== backupKeys[index])) {
     throw invalidBackup("Backup keys do not match the current store schema.");
   }
@@ -85,7 +109,7 @@ export async function restoreStoreBackup({ sdr, schema, backup }) {
     }
   });
   try {
-    for (const key of keys) await validator.setValue(key, backup.values[key]);
+    for (const key of keys) await validator.setValue(key, values[key]);
   } catch (error) {
     const message = error instanceof Error && error.message
       ? error.message
@@ -100,7 +124,7 @@ export async function restoreStoreBackup({ sdr, schema, backup }) {
   try {
     for (const key of keys) {
       applied.push(key);
-      await sdr.setValue(key, backup.values[key]);
+      await sdr.setValue(key, values[key]);
     }
   } catch (error) {
     const rollbackErrors = [];

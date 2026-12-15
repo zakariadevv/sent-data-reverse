@@ -275,3 +275,49 @@ test("rejects hidden backup properties instead of silently ignoring them", async
   );
   assert.deepEqual(await sdr.values(), { "store.name": "Safe", "store.currency": "USD" });
 });
+
+
+test("snapshots backup records without invoking Proxy get traps", async () => {
+  const sdr = makeSdr({ "store.name": "Safe", "store.currency": "USD" });
+  const originalValues = { "store.name": "Proxy restored", "store.currency": "MAD" };
+  let getCalls = 0;
+  const proxiedValues = new Proxy(originalValues, {
+    get(target, key, receiver) {
+      getCalls += 1;
+      return Reflect.get(target, key, receiver);
+    }
+  });
+  const backup = new Proxy({
+    format: "sdr-store-backup",
+    version: 1,
+    createdAt: "2026-12-14T12:00:00.000Z",
+    values: proxiedValues
+  }, {
+    get(target, key, receiver) {
+      getCalls += 1;
+      return Reflect.get(target, key, receiver);
+    }
+  });
+
+  await restoreStoreBackup({ sdr, schema, backup });
+  assert.equal(getCalls, 0);
+  assert.deepEqual(await sdr.values(), originalValues);
+});
+
+test("rejects backup proxies whose descriptor reflection fails without changing data", async () => {
+  const sdr = makeSdr({ "store.name": "Safe", "store.currency": "USD" });
+  const backup = new Proxy({
+    format: "sdr-store-backup",
+    version: 1,
+    createdAt: "2026-12-14T12:00:00.000Z",
+    values: { "store.name": "Unsafe", "store.currency": "MAD" }
+  }, {
+    ownKeys() { throw new Error("blocked reflection"); }
+  });
+
+  await assert.rejects(
+    restoreStoreBackup({ sdr, schema, backup }),
+    error => error.statusCode === 400
+  );
+  assert.deepEqual(await sdr.values(), { "store.name": "Safe", "store.currency": "USD" });
+});
