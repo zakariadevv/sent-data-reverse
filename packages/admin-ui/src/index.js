@@ -202,6 +202,7 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
         fileInput.value = "";
         uploadStatus.textContent = "Image removed from this product. Save the product to publish the change.";
         updateImagePreview();
+        updateProductValidation();
       });
       const upload = element(document, "button", { type: "button" }, "Upload image");
       const browse = element(document, "button", { type: "button" }, "Choose existing image");
@@ -249,6 +250,7 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
             }
             controls.imageUrl.value = picker.value;
             updateImagePreview();
+            updateProductValidation();
             uploadStatus.textContent = "Existing image selected. Save the product to publish the change.";
           });
           pickerHost.replaceChildren(search, picker, useSelected);
@@ -270,6 +272,7 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
           }
           controls.imageUrl.value = result.url;
           updateImagePreview();
+          updateProductValidation();
           uploadStatus.textContent = "Image uploaded. Save the product to publish it.";
         } catch (error) {
           uploadStatus.textContent = error.message || "Image upload failed.";

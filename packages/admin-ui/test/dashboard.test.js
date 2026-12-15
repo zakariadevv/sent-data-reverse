@@ -554,6 +554,7 @@ test("previews only safe HTTPS and local media product image URLs", async () => 
   const imageUrl = walk(root, node => node.tagName === "input" && typeof node.name === "string" && node.name.endsWith("-imageUrl"))[0];
   imageUrl.value = "javascript:alert(1)";
   imageUrl.listeners.input();
+  assert.equal(imageUrl.attributes["aria-invalid"], "true");
   assert.equal(preview.hidden, true);
   assert.equal(preview.src, "");
   const imageStatus = walk(root, node => node.className === "sdr-product-image-status")[0];
@@ -577,6 +578,7 @@ test("previews only safe HTTPS and local media product image URLs", async () => 
 
   imageUrl.value = "/media/123e4567-e89b-12d3-a456-426614174000.png";
   imageUrl.listeners.input();
+  assert.equal(imageUrl.attributes["aria-invalid"], undefined);
   assert.equal(preview.hidden, false);
   assert.equal(preview.src, imageUrl.value);
   assert.equal(imageStatus.textContent, "Product image assigned.");
