@@ -14,11 +14,19 @@ export function createLoginRateLimiter({
   const attempts = new Map();
   const stateKeys = new WeakMap();
 
+  function readClock() {
+    const currentTime = now();
+    if (!Number.isSafeInteger(currentTime)) {
+      throw new TypeError("now() must return a safe integer timestamp in milliseconds.");
+    }
+    return currentTime;
+  }
+
   function getState(key) {
     if (typeof key !== "string" || key.length === 0) {
       throw new TypeError("key must be a non-empty string.");
     }
-    const currentTime = now();
+    const currentTime = readClock();
     let state = attempts.get(key);
     if (state && state.resetAt <= currentTime) {
       attempts.delete(key);
@@ -37,7 +45,11 @@ export function createLoginRateLimiter({
       }
     }
     if (!state) {
-      state = { count: 0, resetAt: currentTime + windowMs };
+      const resetAt = currentTime + windowMs;
+      if (!Number.isSafeInteger(resetAt)) {
+        throw new RangeError("The rate-limit window exceeds the safe timestamp range.");
+      }
+      state = { count: 0, resetAt };
       attempts.set(key, state);
       stateKeys.set(state, key);
     }
@@ -46,7 +58,7 @@ export function createLoginRateLimiter({
 
   function recordFailure(state) {
     const key = state && typeof state === "object" ? stateKeys.get(state) : undefined;
-    if (!key || attempts.get(key) !== state || state.resetAt <= now() ||
+    if (!key || attempts.get(key) !== state || state.resetAt <= readClock() ||
         !Number.isSafeInteger(state.count) || state.count >= maxAttempts) {
       throw new TypeError("A valid active attempt state is required.");
     }

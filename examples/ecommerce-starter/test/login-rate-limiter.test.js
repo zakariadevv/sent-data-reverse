@@ -83,3 +83,46 @@ test("rejects expired, cleared, and forged attempt states", () => {
 
   assert.throws(() => limiter.recordFailure({ count: 0, resetAt: 1_000 }), /valid active attempt state/);
 });
+
+
+test("rejects invalid clocks and timestamp overflow without tracking a bucket", () => {
+  for (const now of [() => NaN, () => Infinity, () => 1.5, () => "100"]) {
+    const limiter = createLoginRateLimiter({
+      windowMs: 10,
+      maxAttempts: 2,
+      maxTrackedAddresses: 1,
+      now
+    });
+    assert.throws(() => limiter.getState("client-a"), /safe integer timestamp/);
+  }
+
+  const overflow = createLoginRateLimiter({
+    windowMs: 10,
+    maxAttempts: 2,
+    maxTrackedAddresses: 1,
+    now: () => Number.MAX_SAFE_INTEGER - 5
+  });
+  assert.throws(() => overflow.getState("client-a"), /safe timestamp range/);
+
+  const valid = createLoginRateLimiter({
+    windowMs: 10,
+    maxAttempts: 2,
+    maxTrackedAddresses: 1,
+    now: () => 100
+  });
+  assert.ok(valid.getState("client-a").state);
+});
+
+test("revalidates the clock before recording a failure", () => {
+  let time = 100;
+  const limiter = createLoginRateLimiter({
+    windowMs: 100,
+    maxAttempts: 2,
+    maxTrackedAddresses: 1,
+    now: () => time
+  });
+  const state = limiter.getState("client-a").state;
+  time = NaN;
+  assert.throws(() => limiter.recordFailure(state), /safe integer timestamp/);
+  assert.equal(state.count, 0);
+});
