@@ -26,6 +26,12 @@ function isRecord(value) {
   }
 }
 
+function hasExactKeys(value, expected) {
+  const actual = Object.keys(value).sort();
+  const wanted = [...expected].sort();
+  return actual.length === wanted.length && actual.every((key, index) => key === wanted[index]);
+}
+
 function isCanonicalTimestamp(value) {
   if (typeof value !== "string") return false;
   try {
@@ -59,7 +65,8 @@ export async function restoreStoreBackup({ sdr, schema, backup }) {
   if (!isRecord(schema) || !isRecord(backup) ||
       backup.format !== BACKUP_FORMAT || backup.version !== BACKUP_VERSION ||
       !isCanonicalTimestamp(backup.createdAt) ||
-      !isRecord(backup.values)) {
+      !isRecord(backup.values) ||
+      !hasExactKeys(backup, ["format", "version", "createdAt", "values"])) {
     throw invalidBackup("Invalid SDR backup document.");
   }
 

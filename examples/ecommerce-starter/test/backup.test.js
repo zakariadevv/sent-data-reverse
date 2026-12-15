@@ -57,6 +57,7 @@ test("rejects malformed, mismatched, and schema-invalid backups without changing
   };
   for (const backup of [
     { ...base, version: 2 },
+    { ...base, unexpected: "must not be ignored" },
     { ...base, values: { ...base.values, unknown: "value" } },
     { ...base, values: { ...base.values, "store.currency": "invalid" } },
     { ...base, createdAt: "not-a-date" }
