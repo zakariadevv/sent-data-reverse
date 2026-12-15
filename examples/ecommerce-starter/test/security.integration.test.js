@@ -97,6 +97,15 @@ test("e-commerce starter protects admin routes, writes, and logout with session 
   });
   assert.equal(wrongLoginContentType.status, 415);
 
+  const duplicatePassword = await fetch(`${base}/admin/login`, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: "password=incorrect-password&password=" + encodeURIComponent(password),
+    redirect: "manual"
+  });
+  assert.equal(duplicatePassword.status, 401);
+  assert.equal(duplicatePassword.headers.get("set-cookie"), null);
+
   const oversizedLoginForm = await fetch(`${base}/admin/login`, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -179,6 +188,14 @@ test("e-commerce starter protects admin routes, writes, and logout with session 
     redirect: "manual"
   });
   assert.equal(logoutDenied.status, 403);
+
+  const duplicateLogoutToken = await fetch(`${base}/admin/logout`, {
+    method: "POST",
+    headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+    body: `csrfToken=${encodeURIComponent(csrfToken)}&csrfToken=wrong-token`,
+    redirect: "manual"
+  });
+  assert.equal(duplicateLogoutToken.status, 403);
 
   const logout = await fetch(`${base}/admin/logout`, {
     method: "POST",

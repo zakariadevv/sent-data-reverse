@@ -316,7 +316,9 @@ const server = createServer(async (request, response) => {
         return response.end(loginPage("Too many login attempts. Try again later."));
       }
       const form = await readForm(request);
-      if (!safeEqual(form.get("password") || "", adminPassword)) {
+      const passwords = form.getAll("password");
+      const hasOnlyPasswordField = [...form.keys()].every(name => name === "password");
+      if (!hasOnlyPasswordField || passwords.length !== 1 || !safeEqual(passwords[0], adminPassword)) {
         loginRateLimiter.recordFailure(state);
         response.writeHead(401, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
         return response.end(loginPage("Incorrect password."));
@@ -337,7 +339,9 @@ const server = createServer(async (request, response) => {
     }
     if (pathname === "/admin/logout" && request.method === "POST") {
       const form = await readForm(request);
-      const supplied = form.get("csrfToken");
+      const csrfTokens = form.getAll("csrfToken");
+      const hasOnlyCsrfField = [...form.keys()].every(name => name === "csrfToken");
+      const supplied = csrfTokens.length === 1 && hasOnlyCsrfField ? csrfTokens[0] : null;
       if (!request.session || typeof supplied !== "string" || !safeEqual(supplied, request.session.csrfToken)) {
         return sendJson(response, 403, { error: "Invalid CSRF token." });
       }
