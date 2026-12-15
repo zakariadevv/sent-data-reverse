@@ -166,3 +166,32 @@ test("accepts JSON primitives, arrays, and nested plain objects", async () => {
     }
   });
 });
+
+test("serializes values without invoking inherited toJSON hooks", async () => {
+  await withDirectory(async (directory) => {
+    const adapter = createFileAdapter({ directory });
+    const objectToJSON = Object.getOwnPropertyDescriptor(Object.prototype, "toJSON");
+    const arrayToJSON = Object.getOwnPropertyDescriptor(Array.prototype, "toJSON");
+    try {
+      Object.defineProperty(Object.prototype, "toJSON", {
+        configurable: true,
+        value() { throw new Error("Object.prototype.toJSON must not run"); }
+      });
+      Object.defineProperty(Array.prototype, "toJSON", {
+        configurable: true,
+        value() { throw new Error("Array.prototype.toJSON must not run"); }
+      });
+
+      const value = { nested: ["safe", { count: 2 }] };
+      await adapter.set("content.value", value);
+      assert.deepEqual(await adapter.get("content.value"), value);
+      await adapter.set("content.array", [1, { nested: true }]);
+      assert.deepEqual(await adapter.get("content.array"), [1, { nested: true }]);
+    } finally {
+      if (objectToJSON) Object.defineProperty(Object.prototype, "toJSON", objectToJSON);
+      else delete Object.prototype.toJSON;
+      if (arrayToJSON) Object.defineProperty(Array.prototype, "toJSON", arrayToJSON);
+      else delete Array.prototype.toJSON;
+    }
+  });
+});

@@ -48,6 +48,22 @@ function assertJsonValue(value) {
   throw new TypeError("File adapter values must be lossless JSON data.");
 }
 
+function serializeJsonValue(value) {
+  if (value === null || typeof value !== "object") return JSON.stringify(value);
+  if (Array.isArray(value)) {
+    const items = [];
+    for (let index = 0; index < value.length; index += 1) {
+      items.push(serializeJsonValue(value[index]));
+    }
+    return `[${items.join(",")}]`;
+  }
+  const entries = [];
+  for (const key of Object.keys(value)) {
+    entries.push(`${JSON.stringify(key)}:${serializeJsonValue(value[key])}`);
+  }
+  return `{${entries.join(",")}}`;
+}
+
 function delay(milliseconds) {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
@@ -123,7 +139,7 @@ export function createFileAdapter({ directory, lockTimeoutMs = 10_000 }) {
 
   async function writeStored(destination, value) {
     assertJsonValue(value);
-    const serialized = JSON.stringify(value);
+    const serialized = serializeJsonValue(value);
     const temporary = path.join(storageDirectory, `.tmp-${randomUUID()}`);
     let handle;
     try {
