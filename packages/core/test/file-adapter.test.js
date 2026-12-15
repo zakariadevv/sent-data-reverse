@@ -129,6 +129,8 @@ test("rejects values that cannot be persisted as lossless JSON", async () => {
     const sparse = new Array(2);
     sparse[1] = "present";
     let getterCalls = 0;
+    const negativeArrayProperty = [1];
+    negativeArrayProperty["-1"] = "not an array index";
     const accessor = {};
     Object.defineProperty(accessor, "value", {
       enumerable: true,
@@ -136,7 +138,7 @@ test("rejects values that cannot be persisted as lossless JSON", async () => {
     });
     const invalid = [
       undefined, Number.NaN, Infinity, 1n, () => true, new Date(), new Map(),
-      circular, sparse, accessor, { nested: undefined }, [undefined]
+      circular, sparse, negativeArrayProperty, accessor, { nested: undefined }, [undefined]
     ];
 
     for (const value of invalid) {
