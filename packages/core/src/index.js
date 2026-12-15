@@ -51,7 +51,7 @@ function isPlainJsonObject(value, root = true, ancestors = new WeakSet(), depth 
   for (const key of Reflect.ownKeys(value)) {
     if (typeof key !== "string") return false;
     if (Array.isArray(value) && key === "length") continue;
-    if (Array.isArray(value) && (!/^(0|[1-9]\\d*)$/.test(key) || Number(key) >= value.length)) {
+    if (Array.isArray(value) && (!/^(0|[1-9]\d*)$/.test(key) || Number(key) >= value.length)) {
       return false;
     }
     const descriptor = Object.getOwnPropertyDescriptor(value, key);
