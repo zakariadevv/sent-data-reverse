@@ -42,7 +42,11 @@ function validateDefinition(key, definition) {
 function matchesType(value, type) {
   if (value === null) return false;
   if (type === "array") return Array.isArray(value);
-  if (type === "object") return typeof value === "object" && !Array.isArray(value);
+  if (type === "object") {
+    if (typeof value !== "object" || Array.isArray(value)) return false;
+    const prototype = Object.getPrototypeOf(value);
+    return prototype === Object.prototype || prototype === null;
+  }
   if (typeof value !== type) return false;
   if (type === "number") return Number.isFinite(value);
   return true;

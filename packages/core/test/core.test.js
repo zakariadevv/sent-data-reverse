@@ -105,3 +105,19 @@ test("requires an atomic adapter for conditional writes", async () => {
     /does not support atomic compareAndSet/
   );
 });
+
+
+test("accepts only plain JSON-like objects for object values and defaults", async () => {
+  const sdr = createSdr({ schema, adapter: memoryAdapter() });
+  await sdr.setValue("site.settings", { theme: "dark" });
+  assert.deepEqual(await sdr.value("site.settings"), { theme: "dark" });
+  for (const value of [null, [], new Date(), new Map(), new Set(), new (class Settings {})()]) {
+    await assert.rejects(sdr.setValue("site.settings", value), /must be of type "object"/);
+  }
+  for (const value of [null, [], new Date(), new Map(), new Set(), new (class Settings {})()]) {
+    assert.throws(() => createSdr({
+      schema: { "site.settings": { type: "object", default: value } },
+      adapter: memoryAdapter()
+    }), /Default.*plain object/);
+  }
+});
