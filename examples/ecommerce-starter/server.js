@@ -63,15 +63,25 @@ function signSession(id) {
   return createHmac("sha256", sessionSecret).update(id).digest("base64url");
 }
 function parseCookies(header = "") {
-  return Object.fromEntries(header.split(";").map(part => {
+  const cookies = Object.create(null);
+  for (const part of header.split(";")) {
     const index = part.indexOf("=");
-    return index < 0 ? ["", ""] : [part.slice(0, index).trim(), part.slice(index + 1).trim()];
-  }).filter(([key]) => key));
+    if (index < 0) continue;
+    const key = part.slice(0, index).trim();
+    if (!key) continue;
+    const value = part.slice(index + 1).trim();
+    cookies[key] = Object.hasOwn(cookies, key) ? null : value;
+  }
+  return cookies;
 }
 function attachSession(request, response) {
   const cookies = parseCookies(request.headers.cookie);
+  if (!Object.hasOwn(cookies, "sdr_demo_session")) return;
   const cookie = cookies.sdr_demo_session;
-  if (!cookie) return;
+  if (typeof cookie !== "string" || !cookie) {
+    setSessionCookie(response, "", 0);
+    return;
+  }
   const separator = cookie.indexOf(".");
   const id = separator < 0 ? "" : cookie.slice(0, separator);
   const signature = separator < 0 ? "" : cookie.slice(separator + 1);
