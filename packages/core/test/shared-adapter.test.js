@@ -60,6 +60,32 @@ test("shared adapter propagates writes between registry instances once", async (
   stopSecond();
 });
 
+test("subscription changes during delivery apply to the next event", async () => {
+  const [createAdapter, subscribers] = sharedAdapters();
+  const local = createSdr({ schema, adapter: createAdapter() });
+  const remote = createSdr({ schema, adapter: createAdapter() });
+  const events = [];
+  let stopSecond;
+  let added = false;
+
+  local.subscribe((event) => {
+    events.push("first:" + event.value);
+    if (!added) {
+      added = true;
+      stopSecond();
+      local.subscribe((next) => events.push("late:" + next.value));
+    }
+  });
+  stopSecond = local.subscribe((event) => events.push("second:" + event.value));
+
+  await remote.setValue("site.title", "first");
+  assert.deepEqual(events, ["first:first", "second:first"]);
+
+  await remote.setValue("site.title", "second");
+  assert.deepEqual(events, ["first:first", "second:first", "first:second", "late:second"]);
+  assert.equal(subscribers.size, 1);
+});
+
 test("remote events reach each local subscriber exactly once", async () => {
   const [createAdapter, subscribers] = sharedAdapters();
   const local = createSdr({ schema, adapter: createAdapter() });

@@ -118,7 +118,8 @@ export function createSdr({ schema, adapter }) {
   const instanceId = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
 
   function notify(event) {
-    for (const listener of listeners) {
+    // Snapshot the subscriber set so mutations during delivery affect only future events.
+    for (const listener of [...listeners]) {
       try { listener(clone(event)); } catch { /* Listener failures do not undo persistence. */ }
     }
   }
