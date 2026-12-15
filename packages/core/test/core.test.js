@@ -275,3 +275,34 @@ test("rejects negative zero because JSON serialization changes its sign", async 
     adapter: memoryAdapter()
   }), /Default.*number/);
 });
+
+
+test("rejects schema constraints that are unsupported or misconfigured", () => {
+  for (const definition of [
+    { type: "number", default: 1, maxLength: 10 },
+    { type: "boolean", default: true, maxLength: 0 },
+    { type: "string", default: "ok", validate: true },
+    { type: "object", default: {}, validate: "yes" }
+  ]) {
+    assert.throws(() => createSdr({
+      schema: { "site.value": definition },
+      adapter: memoryAdapter()
+    }), /maxLength.*only supported|validate.*must be a function/);
+  }
+});
+
+test("accepts valid string maxLength and custom validator configuration", async () => {
+  const sdr = createSdr({
+    schema: {
+      "site.label": {
+        type: "string",
+        default: "Ready",
+        maxLength: 8,
+        validate: (value) => value.startsWith("R") || "Value must start with R."
+      }
+    },
+    adapter: memoryAdapter()
+  });
+  await sdr.setValue("site.label", "Running");
+  await assert.rejects(sdr.setValue("site.label", "Stopped"), /must start with R/);
+});

@@ -33,9 +33,15 @@ function validateDefinition(key, definition) {
       (!Number.isInteger(definition.maxLength) || definition.maxLength < 0)) {
     throw new TypeError(`maxLength for "${key}" must be a non-negative integer.`);
   }
+  if (definition.maxLength !== undefined && definition.type !== "string") {
+    throw new TypeError(`maxLength for "${key}" is only supported for string values.`);
+  }
   if (definition.type === "string" && definition.maxLength !== undefined &&
       definition.default.length > definition.maxLength) {
     throw new TypeError(`Default for "${key}" exceeds maxLength.`);
+  }
+  if (definition.validate !== undefined && typeof definition.validate !== "function") {
+    throw new TypeError(`validate for "${key}" must be a function.`);
   }
 }
 

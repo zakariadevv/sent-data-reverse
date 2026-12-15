@@ -13,7 +13,7 @@ SDR is at the initial design and foundation stage. APIs, storage adapters, publi
 ## Design principles
 
 - **Developer-controlled:** only values explicitly registered by the developer can be changed.
-- **Schema-driven:** registered values have types, defaults, and validation rules.
+- **Schema-driven:** registered values have types, defaults, and validation rules. `maxLength` is string-only, and custom `validate` constraints must be functions that return `true` to accept a value (or a message to reject it).
 - **File-oriented:** human-readable project configuration and portable data formats are preferred where practical.
 - **Provider-neutral:** no mandatory database, cloud host, or vendor.
 - **Safe by default:** authentication, validation, access boundaries, and durable storage are core requirements.
