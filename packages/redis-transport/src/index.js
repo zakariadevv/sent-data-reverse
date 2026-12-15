@@ -73,9 +73,13 @@ export function createRedisTransport({
       };
 
       if (typeof subscriber.on === "function") subscriber.on("ready", handleReady);
-      Promise.resolve(subscriber.subscribe(channel, handler)).catch((error) => {
-        if (active) reportError(error);
-      });
+      // Serialize setup and teardown so an immediate unsubscribe cannot race
+      // ahead of a pending subscribe and leave a live Redis listener behind.
+      const subscribePromise = Promise.resolve()
+        .then(() => subscriber.subscribe(channel, handler))
+        .catch((error) => {
+          if (active) reportError(error);
+        });
 
       return () => {
         if (!active) return;
@@ -84,7 +88,9 @@ export function createRedisTransport({
         else if (typeof subscriber.removeListener === "function") {
           subscriber.removeListener("ready", handleReady);
         }
-        Promise.resolve(subscriber.unsubscribe(channel, handler)).catch(reportError);
+        subscribePromise
+          .then(() => subscriber.unsubscribe(channel, handler))
+          .catch(reportError);
       };
     }
   };

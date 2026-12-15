@@ -121,3 +121,48 @@ test("validates clients, channel, listener, and reconnect hook", () => {
   const transport = createRedisTransport(redis);
   assert.throws(() => transport.subscribe(null), /listener/);
 });
+
+
+test("unsubscribe waits for a pending subscribe before removing its listener", async () => {
+  const redis = redisPair();
+  let finishSubscribe;
+  const subscriber = {
+    ...redis.subscriber,
+    subscribe(channel, listener) {
+      return new Promise((resolve) => {
+        finishSubscribe = () => {
+          redis.listeners.set(channel, new Set([listener]));
+          resolve();
+        };
+      });
+    }
+  };
+  const transport = createRedisTransport({ publisher: redis.publisher, subscriber });
+  let calls = 0;
+  const stop = transport.subscribe(() => { calls += 1; });
+  stop();
+  await Promise.resolve();
+  finishSubscribe();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(redis.listeners.get("sdr:changes").size, 0);
+  await transport.publish({ key: "site.title", value: "late" });
+  assert.equal(calls, 0);
+});
+
+test("reports synchronous subscribe failures without leaving ready listeners", async () => {
+  const redis = redisPair();
+  const subscriber = new EventEmitter();
+  subscriber.subscribe = () => { throw new Error("subscribe failed"); };
+  subscriber.unsubscribe = async () => {};
+  const errors = [];
+  const transport = createRedisTransport({
+    publisher: redis.publisher,
+    subscriber,
+    onError: (error) => errors.push(error)
+  });
+  const stop = transport.subscribe(() => {});
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(errors[0]?.message, "subscribe failed");
+  stop();
+  assert.equal(subscriber.listenerCount("ready"), 0);
+});
