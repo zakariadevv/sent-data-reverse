@@ -50,7 +50,7 @@ sent-data-reverse/
 
 ## Current core usage
 
-The core registry can use the local JSON file adapter:
+The core registry validates object and array values as recursively JSON-safe data before persistence; sparse arrays, accessors, cycles, non-finite numbers, and values JSON would silently omit or rewrite are rejected. The core registry can use the local JSON file adapter:
 
 ```js
 import { createSdr } from "@sdr/core";

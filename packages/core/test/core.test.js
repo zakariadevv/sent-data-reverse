@@ -226,3 +226,42 @@ test("rejects object proxies whose reflection traps throw", async () => {
     /must be of type "object"/
   );
 });
+
+
+test("accepts only recursively JSON-safe array values and defaults", async () => {
+  const sdr = createSdr({ schema, adapter: memoryAdapter() });
+  const valid = [1, null, "ok", true, { nested: ["safe"] }];
+  await sdr.setValue("site.links", valid);
+  assert.deepEqual(await sdr.value("site.links"), valid);
+
+  const sparse = new Array(2);
+  sparse[1] = "present";
+  const circular = [];
+  circular.push(circular);
+  const accessor = [];
+  Object.defineProperty(accessor, "0", {
+    enumerable: true,
+    get() { throw new Error("must not execute"); }
+  });
+  const invalid = [
+    [new Date()],
+    [new Map()],
+    [Number.NaN],
+    [Infinity],
+    [1n],
+    [undefined],
+    [() => true],
+    sparse,
+    circular,
+    accessor
+  ];
+  for (const value of invalid) {
+    await assert.rejects(sdr.setValue("site.links", value), /must be of type "array"/);
+  }
+  for (const value of invalid) {
+    assert.throws(() => createSdr({
+      schema: { "site.links": { type: "array", default: value } },
+      adapter: memoryAdapter()
+    }), /Default.*array/);
+  }
+});

@@ -76,7 +76,14 @@ function isPlainJsonObject(value, root = true, ancestors = new WeakSet(), depth 
 
 function matchesType(value, type) {
   if (value === null) return false;
-  if (type === "array") return Array.isArray(value);
+  if (type === "array") {
+    // Arrays are JSON data too: reject holes, accessors, cycles, and lossy values.
+    try {
+      return Array.isArray(value) && isPlainJsonObject(value, false);
+    } catch {
+      return false;
+    }
+  }
   if (type === "object") {
     // Proxies can throw from reflection traps; malformed input must fail validation,
     // not leak an implementation-specific exception from the validator.
