@@ -90,6 +90,20 @@ test("e-commerce starter protects admin routes, writes, and logout with session 
   assert.equal(invalidLogin.status, 401);
   assert.equal(invalidLogin.headers.get("set-cookie"), null);
 
+  const wrongLoginContentType = await fetch(`${base}/admin/login`, {
+    method: "POST",
+    headers: { "content-type": "text/plain" },
+    body: "password=anything"
+  });
+  assert.equal(wrongLoginContentType.status, 415);
+
+  const oversizedLoginForm = await fetch(`${base}/admin/login`, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: "password=" + "x".repeat(5000)
+  });
+  assert.equal(oversizedLoginForm.status, 413);
+
   const login = await fetch(`${base}/admin/login`, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },

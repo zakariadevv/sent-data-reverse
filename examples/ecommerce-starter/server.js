@@ -100,11 +100,21 @@ function setSessionCookie(response, value, maxAge) {
     `sdr_demo_session=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${isProduction ? "; Secure" : ""}`);
 }
 async function readForm(request, limit = 4096) {
+  const contentType = String(request.headers["content-type"] || "").split(";", 1)[0].trim().toLowerCase();
+  if (contentType !== "application/x-www-form-urlencoded") {
+    const error = new Error("Form requests must use application/x-www-form-urlencoded.");
+    error.statusCode = 415;
+    throw error;
+  }
   let body = "";
   let size = 0;
   for await (const chunk of request) {
     size += chunk.length;
-    if (size > limit) throw new Error("Form is too large.");
+    if (size > limit) {
+      const error = new Error("Form is too large.");
+      error.statusCode = 413;
+      throw error;
+    }
     body += chunk;
   }
   return new URLSearchParams(body);
@@ -440,7 +450,8 @@ const server = createServer(async (request, response) => {
     response.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
     response.end("Not found");
   } catch (error) {
-    sendJson(response, 500, { error: "Example server error" });
+    const status = error.statusCode === 413 || error.statusCode === 415 ? error.statusCode : 500;
+    sendJson(response, status, { error: status === 500 ? "Example server error" : error.message });
   }
 });
 
