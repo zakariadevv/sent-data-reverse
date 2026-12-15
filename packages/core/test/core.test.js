@@ -265,3 +265,13 @@ test("accepts only recursively JSON-safe array values and defaults", async () =>
     }), /Default.*array/);
   }
 });
+
+
+test("rejects negative zero because JSON serialization changes its sign", async () => {
+  const sdr = createSdr({ schema, adapter: memoryAdapter() });
+  await assert.rejects(sdr.setValue("site.count", -0), /must be of type "number"/);
+  assert.throws(() => createSdr({
+    schema: { "site.count": { type: "number", default: -0 } },
+    adapter: memoryAdapter()
+  }), /Default.*number/);
+});

@@ -137,7 +137,7 @@ test("rejects values that cannot be persisted as lossless JSON", async () => {
       get() { getterCalls += 1; return "unsafe"; }
     });
     const invalid = [
-      undefined, Number.NaN, Infinity, 1n, () => true, new Date(), new Map(),
+      undefined, Number.NaN, Infinity, -0, 1n, () => true, new Date(), new Map(),
       circular, sparse, negativeArrayProperty, accessor, { nested: undefined }, [undefined]
     ];
 

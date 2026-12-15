@@ -94,7 +94,7 @@ function matchesType(value, type) {
     }
   }
   if (typeof value !== type) return false;
-  if (type === "number") return Number.isFinite(value);
+  if (type === "number") return Number.isFinite(value) && !Object.is(value, -0);
   return true;
 }
 
