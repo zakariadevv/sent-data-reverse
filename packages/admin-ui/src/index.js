@@ -112,11 +112,33 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
       controls.name.addEventListener("input", updateImagePreview);
       updateImagePreview();
 
+      const reorder = element(document, "div", { className: "sdr-product-actions" });
+      const moveUp = element(document, "button", {
+        type: "button",
+        "aria-label": `Move ${product.name || `product ${index + 1}`} up`
+      }, "Move up");
+      moveUp.disabled = index === 0;
+      moveUp.addEventListener("click", () => {
+        if (index === 0) return;
+        [products[index - 1], products[index]] = [products[index], products[index - 1]];
+        render();
+      });
+      const moveDown = element(document, "button", {
+        type: "button",
+        "aria-label": `Move ${product.name || `product ${index + 1}`} down`
+      }, "Move down");
+      moveDown.disabled = index === products.length - 1;
+      moveDown.addEventListener("click", () => {
+        if (index >= products.length - 1) return;
+        [products[index], products[index + 1]] = [products[index + 1], products[index]];
+        render();
+      });
       const remove = element(document, "button", { type: "button" }, "Remove product");
       remove.addEventListener("click", () => {
         products.splice(index, 1);
         render();
       });
+      reorder.append(moveUp, moveDown, remove);
       const fileInput = element(document, "input", { type: "file", accept: "image/jpeg,image/png,image/gif,image/webp" });
       const clearImage = element(document, "button", { type: "button" }, "Remove image");
       clearImage.addEventListener("click", () => {
@@ -197,13 +219,15 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
           upload.disabled = false;
         }
       });
-      card.append(imagePreview, imageStatus, fileInput, upload, browse, pickerHost, clearImage, uploadStatus, remove);
+      card.append(imagePreview, imageStatus, fileInput, upload, browse, pickerHost, clearImage, uploadStatus, reorder);
       root.append(card);
       rows.push(controls);
     });
     updateImageSummary();
     const add = element(document, "button", { type: "button" }, "Add product");
+    add.disabled = products.length >= 100;
     add.addEventListener("click", () => {
+      if (products.length >= 100) return;
       products.push({ id: "", name: "", description: "", price: 0, imageUrl: "" });
       render();
     });
