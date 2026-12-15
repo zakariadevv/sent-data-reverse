@@ -14,6 +14,9 @@ function validateDefinition(key, definition) {
   if (!SUPPORTED_TYPES.has(definition.type)) {
     throw new TypeError(`Unsupported type for "${key}".`);
   }
+  if (definition.type === "object" && !matchesType(definition.default, "object")) {
+    throw new TypeError(`Default for "${key}" must be a plain object.`);
+  }
   if (!matchesType(definition.default, definition.type)) {
     throw new TypeError(`Default for "${key}" must match type "${definition.type}".`);
   }
@@ -22,9 +25,6 @@ function validateDefinition(key, definition) {
   }
   if (definition.type === "array" && !Array.isArray(definition.default)) {
     throw new TypeError(`Default for "${key}" must be an array.`);
-  }
-  if (definition.type === "object" && (definition.default === null || Array.isArray(definition.default))) {
-    throw new TypeError(`Default for "${key}" must be a plain object.`);
   }
   if (definition.public !== undefined && typeof definition.public !== "boolean") {
     throw new TypeError(`public for "${key}" must be a boolean.`);
@@ -112,7 +112,7 @@ export function createSdr({ schema, adapter }) {
   async function value(key) {
     const definition = definitionFor(key);
     const stored = await adapter.get(key);
-    return clone(stored === undefined ? definition.default : stored);
+    return stored === undefined ? clone(definition.default) : validateValue(key, stored);
   }
 
   async function setValue(key, nextValue, options = {}) {

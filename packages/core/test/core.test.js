@@ -121,3 +121,22 @@ test("accepts only plain JSON-like objects for object values and defaults", asyn
     }), /Default.*plain object/);
   }
 });
+
+
+test("rejects invalid persisted values instead of exposing them", async () => {
+  const stored = new Map([
+    ["site.settings", new Date("2026-01-01T00:00:00.000Z")],
+    ["site.title", 42]
+  ]);
+  const adapter = {
+    async get(key) { return stored.get(key); },
+    async set(key, value) { stored.set(key, structuredClone(value)); },
+    async delete(key) { stored.delete(key); }
+  };
+  const sdr = createSdr({ schema, adapter });
+
+  await assert.rejects(sdr.value("site.settings"), /must be of type "object"/);
+  await assert.rejects(sdr.value("site.title"), /must be of type "string"/);
+  await assert.rejects(sdr.values(), /must be of type/);
+  await assert.rejects(sdr.publicValues(), /must be of type/);
+});
