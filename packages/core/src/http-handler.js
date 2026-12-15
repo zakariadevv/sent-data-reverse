@@ -96,7 +96,7 @@ export function createSdrHandler({ sdr, token, maxBodyBytes = DEFAULT_BODY_LIMIT
       const publish = async () => {
         if (closed) return;
         const values = await sdr.publicValues();
-        if (!closed) response.write(`event: update\\ndata: ${JSON.stringify({ values })}\\n\\n`);
+        if (!closed) response.write(`event: update\ndata: ${JSON.stringify({ values })}\n\n`);
       };
       const unsubscribe = sdr.subscribe(() => {
         if (!initialized) {
@@ -108,7 +108,7 @@ export function createSdrHandler({ sdr, token, maxBodyBytes = DEFAULT_BODY_LIMIT
         });
       });
       const heartbeat = setInterval(() => {
-        if (!closed) response.write(": keep-alive\\n\\n");
+        if (!closed) response.write(": keep-alive\n\n");
       }, 25_000);
       const cleanup = () => {
         if (closed) return;
