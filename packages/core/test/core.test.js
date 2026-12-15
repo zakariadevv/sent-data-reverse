@@ -144,3 +144,32 @@ test("rejects invalid persisted values instead of exposing them", async () => {
   await assert.rejects(sdr.values(), /must be of type/);
   await assert.rejects(sdr.publicValues(), /must be of type/);
 });
+
+
+test("accepts only recursively JSON-safe object values", async () => {
+  const sdr = createSdr({ schema, adapter: memoryAdapter() });
+  await sdr.setValue("site.settings", {
+    theme: "dark",
+    nested: { enabled: true, values: [1, null, "ok"] }
+  });
+  assert.deepEqual(await sdr.value("site.settings"), {
+    theme: "dark",
+    nested: { enabled: true, values: [1, null, "ok"] }
+  });
+
+  const circular = {};
+  circular.self = circular;
+  const invalid = [
+    { nested: new Date() },
+    { nested: new Map() },
+    { nested: Number.NaN },
+    { nested: Infinity },
+    { nested: 1n },
+    { nested: undefined },
+    { nested: () => true },
+    circular
+  ];
+  for (const value of invalid) {
+    await assert.rejects(sdr.setValue("site.settings", value), /must be of type "object"/);
+  }
+});

@@ -39,13 +39,31 @@ function validateDefinition(key, definition) {
   }
 }
 
+function isPlainJsonObject(value, root = true, ancestors = new WeakSet(), depth = 0) {
+  if (value === null || typeof value !== "object" || depth > 100) return false;
+  if (root && Array.isArray(value)) return false;
+  if (!Array.isArray(value)) {
+    const prototype = Object.getPrototypeOf(value);
+    if (prototype !== Object.prototype && prototype !== null) return false;
+  }
+  if (ancestors.has(value)) return false;
+  ancestors.add(value);
+  for (const key of Reflect.ownKeys(value)) {
+    if (typeof key !== "string") return false;
+    const child = value[key];
+    if (child === null || typeof child === "string" || typeof child === "boolean") continue;
+    if (typeof child === "number" && Number.isFinite(child)) continue;
+    if (typeof child !== "object" || !isPlainJsonObject(child, false, ancestors, depth + 1)) return false;
+  }
+  ancestors.delete(value);
+  return true;
+}
+
 function matchesType(value, type) {
   if (value === null) return false;
   if (type === "array") return Array.isArray(value);
   if (type === "object") {
-    if (typeof value !== "object" || Array.isArray(value)) return false;
-    const prototype = Object.getPrototypeOf(value);
-    return prototype === Object.prototype || prototype === null;
+    return isPlainJsonObject(value);
   }
   if (typeof value !== type) return false;
   if (type === "number") return Number.isFinite(value);
