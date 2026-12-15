@@ -122,6 +122,8 @@ export function createFileAdapter({ directory, lockTimeoutMs = 10_000 }) {
   }
 
   async function writeStored(destination, value) {
+    assertJsonValue(value);
+    const serialized = JSON.stringify(value);
     const temporary = path.join(storageDirectory, `.tmp-${randomUUID()}`);
     let handle;
     try {
