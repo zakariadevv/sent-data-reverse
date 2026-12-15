@@ -12,6 +12,42 @@ function fileNameFor(key) {
   return `${Buffer.from(key, "utf8").toString("base64url")}.json`;
 }
 
+function isJsonValue(value, ancestors = new WeakSet(), depth = 0) {
+  if (value === null || typeof value === "string" || typeof value === "boolean") return true;
+  if (typeof value === "number") return Number.isFinite(value);
+  if (typeof value !== "object" || depth > 100 || ancestors.has(value)) return false;
+
+  if (!Array.isArray(value)) {
+    const prototype = Object.getPrototypeOf(value);
+    if (prototype !== Object.prototype && prototype !== null) return false;
+  } else {
+    for (let index = 0; index < value.length; index += 1) {
+      if (!Object.hasOwn(value, String(index))) return false;
+    }
+  }
+
+  ancestors.add(value);
+  for (const key of Reflect.ownKeys(value)) {
+    if (typeof key !== "string") return false;
+    if (Array.isArray(value) && key === "length") continue;
+    if (Array.isArray(value) && (!/^(0|[1-9]\\d*)$/.test(key) || Number(key) >= value.length)) return false;
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    if (!descriptor || !Object.hasOwn(descriptor, "value") || descriptor.enumerable !== true) return false;
+    if (!isJsonValue(descriptor.value, ancestors, depth + 1)) return false;
+  }
+  ancestors.delete(value);
+  return true;
+}
+
+function assertJsonValue(value) {
+  try {
+    if (isJsonValue(value)) return;
+  } catch {
+    // Reflection traps on hostile proxies are treated as invalid input.
+  }
+  throw new TypeError("File adapter values must be lossless JSON data.");
+}
+
 function delay(milliseconds) {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
@@ -90,7 +126,7 @@ export function createFileAdapter({ directory, lockTimeoutMs = 10_000 }) {
     let handle;
     try {
       handle = await open(temporary, "wx", 0o600);
-      await handle.writeFile(JSON.stringify(value), "utf8");
+      await handle.writeFile(serialized, "utf8");
       await handle.sync();
       await handle.close();
       handle = undefined;

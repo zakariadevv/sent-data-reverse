@@ -120,3 +120,47 @@ test("fails safely when a lock remains beyond the configured timeout", async () 
     );
   });
 });
+
+test("rejects values that cannot be persisted as lossless JSON", async () => {
+  await withDirectory(async (directory) => {
+    const adapter = createFileAdapter({ directory });
+    const circular = {};
+    circular.self = circular;
+    const sparse = new Array(2);
+    sparse[1] = "present";
+    let getterCalls = 0;
+    const accessor = {};
+    Object.defineProperty(accessor, "value", {
+      enumerable: true,
+      get() { getterCalls += 1; return "unsafe"; }
+    });
+    const invalid = [
+      undefined, Number.NaN, Infinity, 1n, () => true, new Date(), new Map(),
+      circular, sparse, accessor, { nested: undefined }, [undefined]
+    ];
+
+    for (const value of invalid) {
+      await assert.rejects(adapter.set("content.value", value), {
+        name: "TypeError",
+        message: "File adapter values must be lossless JSON data."
+      });
+      await assert.rejects(adapter.compareAndSet("content.value", undefined, value), {
+        name: "TypeError",
+        message: "File adapter values must be lossless JSON data."
+      });
+    }
+    assert.equal(getterCalls, 0);
+    assert.equal(await adapter.get("content.value"), undefined);
+  });
+});
+
+test("accepts JSON primitives, arrays, and nested plain objects", async () => {
+  await withDirectory(async (directory) => {
+    const adapter = createFileAdapter({ directory });
+    const values = [null, "text", true, 0, [], [1, { nested: ["ok"] }], { safe: { count: 2 } }];
+    for (let index = 0; index < values.length; index += 1) {
+      await adapter.set(`value.${index}`, values[index]);
+      assert.deepEqual(await adapter.get(`value.${index}`), values[index]);
+    }
+  });
+});
