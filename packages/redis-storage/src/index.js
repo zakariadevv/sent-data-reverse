@@ -48,7 +48,7 @@ function serializeJsonValue(value, ancestors = new WeakSet(), depth = 0) {
     }
     const serialized = isArray
       ? `[${entries.map(([, item]) => serializeJsonValue(item, ancestors, depth + 1)).join(",")}]`
-      : `{${entries.map(([key, item]) => `${JSON.stringify(key)}:${serializeJsonValue(item, ancestors, depth + 1)}`).join(",")}`;
+      : `{${entries.map(([key, item]) => `${JSON.stringify(key)}:${serializeJsonValue(item, ancestors, depth + 1)}`).join(",")}}`;
     ancestors.delete(value);
     return serialized;
   } catch (error) {

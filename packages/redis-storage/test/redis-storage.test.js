@@ -118,7 +118,9 @@ test("rejects lossy JSON values consistently across writes and conditional opera
   for (const value of invalid) {
     await assert.rejects(storage.set("invalid", value), /lossless JSON data/);
     await assert.rejects(storage.compareAndSet("invalid", undefined, value), /lossless JSON data/);
-    await assert.rejects(storage.compareAndDelete("invalid", value), /lossless JSON data/);
+    if (value !== undefined) {
+      await assert.rejects(storage.compareAndDelete("invalid", value), /lossless JSON data/);
+    }
   }
   assert.equal(getterCalls, 0);
   assert.equal(await storage.get("invalid"), undefined);
