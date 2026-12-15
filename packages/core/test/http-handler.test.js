@@ -335,11 +335,16 @@ test("public SSE waits for backpressure and preserves changes during the initial
 });
 
 test("public SSE ends cleanly when subscription setup throws", async () => {
-  const sdr = createSdr({
+  const registry = createSdr({
     schema: { "site.title": { type: "string", default: "Hello", public: true } },
     adapter: new MapAdapter()
   });
-  sdr.subscribe = () => { throw new Error("subscription unavailable"); };
+  const sdr = new Proxy(registry, {
+    get(target, property, receiver) {
+      if (property === "subscribe") return () => { throw new Error("subscription unavailable"); };
+      return Reflect.get(target, property, receiver);
+    }
+  });
   await withServer(async (base) => {
     const response = await fetch(base + "/sdr/public/events");
     assert.equal(response.status, 200);
@@ -350,11 +355,16 @@ test("public SSE ends cleanly when subscription setup throws", async () => {
 test("public SSE releases its subscription when the client disconnects", async () => {
   let resolveUnsubscribe;
   const unsubscribed = new Promise((resolve) => { resolveUnsubscribe = resolve; });
-  const sdr = createSdr({
+  const registry = createSdr({
     schema: { "site.title": { type: "string", default: "Hello", public: true } },
     adapter: new MapAdapter()
   });
-  sdr.subscribe = () => resolveUnsubscribe;
+  const sdr = new Proxy(registry, {
+    get(target, property, receiver) {
+      if (property === "subscribe") return () => resolveUnsubscribe;
+      return Reflect.get(target, property, receiver);
+    }
+  });
   await withServer(async (base) => {
     const response = await fetch(base + "/sdr/public/events");
     const reader = response.body.getReader();
