@@ -75,8 +75,15 @@ export function createLocalImageStorageAdapter({
   }
 
   function withWriteLock(operation) {
-    const result = writeQueue.then(operation, operation);
-    writeQueue = result.catch(() => {});
+    // Share the queue between adapter instances targeting the same resolved
+    // directory, so in-process quota checks cannot race each other.
+    const previous = directoryWriteQueues.get(root) ?? Promise.resolve();
+    const result = previous.then(operation, operation);
+    const tail = result.catch(() => {});
+    directoryWriteQueues.set(root, tail);
+    void tail.then(() => {
+      if (directoryWriteQueues.get(root) === tail) directoryWriteQueues.delete(root);
+    });
     return result;
   }
 

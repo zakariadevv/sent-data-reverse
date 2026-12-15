@@ -253,3 +253,22 @@ test("retries directory initialization after a transient filesystem failure", as
     await rm(parent, { recursive: true, force: true });
   }
 });
+
+
+test("shares quota serialization across adapter instances using the same directory", async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), "sdr-image-shared-lock-"));
+  try {
+    const firstStorage = createLocalImageStorageAdapter({ directory, maxImages: 1, maxTotalBytes: 12 });
+    const secondStorage = createLocalImageStorageAdapter({ directory, maxImages: 1, maxTotalBytes: 12 });
+    const results = await Promise.allSettled([
+      firstStorage.put({ bytes: png, contentType: "image/png" }),
+      secondStorage.put({ bytes: png, contentType: "image/png" })
+    ]);
+    assert.equal(results.filter(result => result.status === "fulfilled").length, 1);
+    assert.equal(results.filter(result => result.status === "rejected" && result.reason.statusCode === 507).length, 1);
+    assert.deepEqual(await firstStorage.usage(), { count: 1, totalBytes: png.length });
+    assert.equal((await firstStorage.list()).length, 1);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
