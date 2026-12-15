@@ -64,11 +64,19 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
     root.append(imageSummary);
     products.forEach((product, index) => {
       const card = element(document, "section", { className: "sdr-product-item" });
-      card.append(element(document, "h3", {}, product.name || `Product ${index + 1}`));
+      const heading = element(document, "h3", {}, product.name || `Product ${index + 1}`);
+      card.append(heading);
       const controls = {};
+      const limits = { id: 64, name: 100, description: 500, imageUrl: 2048 };
       for (const [key, label, type] of fields) {
         const wrapper = element(document, "label", { className: "sdr-product-field" }, label);
         const input = element(document, "input", { type, name: `product-${index}-${key}` });
+        if (limits[key]) input.setAttribute("maxlength", String(limits[key]));
+        if (key === "price") {
+          input.setAttribute("min", "0");
+          input.setAttribute("max", "1000000");
+          input.setAttribute("step", "any");
+        }
         input.value = product[key] == null ? "" : String(product[key]);
         wrapper.append(input);
         card.append(wrapper);
@@ -109,7 +117,10 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
         updateImagePreview();
         updateImageSummary();
       });
-      controls.name.addEventListener("input", updateImagePreview);
+      controls.name.addEventListener("input", () => {
+        heading.textContent = controls.name.value.trim() || `Product ${index + 1}`;
+        updateImagePreview();
+      });
       updateImagePreview();
 
       const reorder = element(document, "div", { className: "sdr-product-actions" });

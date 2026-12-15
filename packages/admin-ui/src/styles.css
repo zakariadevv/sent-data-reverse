@@ -91,3 +91,55 @@
 .sdr-product-image-preview[hidden] {
   display: none;
 }
+
+
+.sdr-product-list {
+  display: grid;
+  gap: 1rem;
+}
+.sdr-product-item {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1rem;
+  border: 1px solid #d1d5db;
+  border-radius: 0.75rem;
+}
+.sdr-product-item h3 {
+  margin: 0;
+}
+.sdr-product-field {
+  display: grid;
+  gap: 0.35rem;
+  font-weight: 600;
+}
+.sdr-product-field input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid #9ca3af;
+  border-radius: 0.4rem;
+  font: inherit;
+  font-weight: 400;
+}
+.sdr-product-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.sdr-product-actions button,
+.sdr-product-list > button,
+.sdr-product-item > button {
+  padding: 0.55rem 0.85rem;
+  border: 1px solid #6b7280;
+  border-radius: 0.4rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.sdr-product-actions button:disabled,
+.sdr-product-list button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
