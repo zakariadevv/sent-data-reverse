@@ -10,6 +10,7 @@ const FORMATS = {
   "image/webp": { extension: ".webp", matches: (bytes) => bytes.length >= 12 && bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WEBP" }
 };
 const SAFE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(?:jpg|png|gif|webp)$/i;
+const directoryWriteQueues = new Map();
 
 async function readBoundedFile(handle, maxBytes) {
   // Read at most maxBytes + 1 even if another process grows the file after
