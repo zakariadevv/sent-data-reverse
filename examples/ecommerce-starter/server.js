@@ -72,8 +72,13 @@ function attachSession(request, response) {
   const cookies = parseCookies(request.headers.cookie);
   const cookie = cookies.sdr_demo_session;
   if (!cookie) return;
-  const [id, signature] = cookie.split(".");
-  if (!id || !signature || !safeEqual(signature, signSession(id))) {
+  const separator = cookie.indexOf(".");
+  const id = separator < 0 ? "" : cookie.slice(0, separator);
+  const signature = separator < 0 ? "" : cookie.slice(separator + 1);
+  const validCookieShape = /^[A-Za-z0-9_-]{43}$/.test(id)
+    && /^[A-Za-z0-9_-]{43}$/.test(signature)
+    && separator === cookie.lastIndexOf(".");
+  if (!validCookieShape || !safeEqual(signature, signSession(id))) {
     setSessionCookie(response, "", 0);
     return;
   }

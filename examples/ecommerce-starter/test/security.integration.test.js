@@ -361,6 +361,18 @@ test("expired and tampered session cookies are cleared on the next request", asy
   assert.equal(tampered.status, 401);
   assert.match(tampered.headers.get("set-cookie") || "", /Max-Age=0/);
 
+  const extraSegment = await fetch(`${base}/admin/csrf`, {
+    headers: { cookie: `${cookie}.unexpected` }
+  });
+  assert.equal(extraSegment.status, 401);
+  assert.match(extraSegment.headers.get("set-cookie") || "", /Max-Age=0/);
+
+  const malformedId = await fetch(`${base}/admin/csrf`, {
+    headers: { cookie: "sdr_demo_session=invalid.id" }
+  });
+  assert.equal(malformedId.status, 401);
+  assert.match(malformedId.headers.get("set-cookie") || "", /Max-Age=0/);
+
   await new Promise(resolve => setTimeout(resolve, 150));
   const expired = await fetch(`${base}/admin/csrf`, { headers: { cookie } });
   assert.equal(expired.status, 401);
