@@ -121,6 +121,12 @@ test("e-commerce starter protects admin routes, writes, and logout with session 
 
   const csrfResponse = await fetch(`${base}/admin/csrf`, { headers: { cookie } });
   assert.equal(csrfResponse.status, 200);
+  const refreshedCookie = csrfResponse.headers.get("set-cookie");
+  assert.ok(refreshedCookie);
+  assert.match(refreshedCookie, /HttpOnly/);
+  assert.match(refreshedCookie, /SameSite=Strict/);
+  assert.equal(refreshedCookie.split(";")[0], cookie);
+  assert.match(refreshedCookie, /Max-Age=28800/);
   const { csrfToken } = await csrfResponse.json();
   assert.equal(typeof csrfToken, "string");
   assert.ok(csrfToken.length >= 32);

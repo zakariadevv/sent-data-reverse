@@ -68,7 +68,7 @@ function parseCookies(header = "") {
     return index < 0 ? ["", ""] : [part.slice(0, index).trim(), part.slice(index + 1).trim()];
   }).filter(([key]) => key));
 }
-function attachSession(request) {
+function attachSession(request, response) {
   const cookies = parseCookies(request.headers.cookie);
   const [id, signature] = (cookies.sdr_demo_session || "").split(".");
   if (!id || !signature || !safeEqual(signature, signSession(id))) return;
@@ -78,6 +78,7 @@ function attachSession(request) {
     return;
   }
   session.expiresAt = Date.now() + SESSION_TTL_MS;
+  setSessionCookie(response, `${id}.${signature}`, Math.ceil(SESSION_TTL_MS / 1000));
   request.session = { user: { canManageStore: true }, csrfToken: session.csrfToken, id };
 }
 function loginRateLimitKey(request) {
@@ -200,7 +201,7 @@ const server = createServer(async (request, response) => {
   try {
     const url = new URL(request.url, `http://localhost:${port}`);
     const pathname = url.pathname;
-    attachSession(request);
+    attachSession(request, response);
 
     if (pathname === "/sdr/images" && request.method === "POST") {
       if (request.session?.user?.canManageStore !== true) return sendJson(response, 401, { error: "Unauthorized" });
