@@ -44,7 +44,17 @@ export function createLocalImageStorageAdapter({
   const root = path.resolve(directory);
   let ready;
   let writeQueue = Promise.resolve();
-  const ensureDirectory = () => (ready ??= mkdir(root, { recursive: true, mode: 0o700 }));
+  const ensureDirectory = () => {
+    if (!ready) {
+      ready = mkdir(root, { recursive: true, mode: 0o700 }).catch(error => {
+        // A transient filesystem error must not poison this adapter forever.
+        // Clear only this failed attempt so the next operation can retry.
+        ready = undefined;
+        throw error;
+      });
+    }
+    return ready;
+  };
 
   async function usage() {
     let count = 0;

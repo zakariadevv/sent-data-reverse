@@ -233,3 +233,23 @@ test("rejects files that grow beyond the configured limit before they can be ser
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+
+test("retries directory initialization after a transient filesystem failure", async () => {
+  const parent = await mkdtemp(path.join(tmpdir(), "sdr-image-init-retry-"));
+  const directory = path.join(parent, "storage");
+  try {
+    // A regular file at the target path makes the first mkdir fail with EEXIST.
+    await writeFile(directory, "temporary blocker");
+    const storage = createLocalImageStorageAdapter({ directory });
+    await assert.rejects(storage.usage(), error => error.code === "EEXIST");
+
+    await rm(directory);
+    assert.deepEqual(await storage.usage(), { count: 0, totalBytes: 0 });
+
+    const saved = await storage.put({ bytes: png, contentType: "image/png" });
+    assert.deepEqual(await storage.get(saved.id), { bytes: png, contentType: "image/png" });
+  } finally {
+    await rm(parent, { recursive: true, force: true });
+  }
+});
