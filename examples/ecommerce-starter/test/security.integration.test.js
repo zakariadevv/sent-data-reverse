@@ -748,6 +748,15 @@ test("admin can export and restore a validated store backup with session and CSR
   });
   assert.equal(wrongContentType.status, 415);
 
+  for (const contentType of ["application/jsonp", "application/jsonx", "application/json-malformed"]) {
+    const rejectedType = await fetch(`${base}/admin/restore`, {
+      method: "POST",
+      headers: { cookie, "x-csrf-token": csrfToken, "content-type": contentType },
+      body: JSON.stringify(backup)
+    });
+    assert.equal(rejectedType.status, 415, `unexpectedly accepted ${contentType}`);
+  }
+
   const tooLarge = await fetch(`${base}/admin/restore`, {
     method: "POST",
     headers: { cookie, "x-csrf-token": csrfToken, "content-type": "application/json" },

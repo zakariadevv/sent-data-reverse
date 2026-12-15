@@ -368,7 +368,7 @@ const server = createServer(async (request, response) => {
       if (typeof csrf !== "string" || !safeEqual(csrf, request.session.csrfToken)) {
         return sendJson(response, 403, { error: "Invalid CSRF token." });
       }
-      if (!String(request.headers["content-type"] || "").toLowerCase().startsWith("application/json")) {
+      if (String(request.headers["content-type"] || "").split(";", 1)[0].trim().toLowerCase() !== "application/json") {
         return sendJson(response, 415, { error: "Restore requires an application/json backup." });
       }
       try {
