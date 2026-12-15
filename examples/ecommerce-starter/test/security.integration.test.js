@@ -763,4 +763,14 @@ test("admin can export and restore a validated store backup with session and CSR
     body: JSON.stringify({ padding: "x".repeat(1024 * 1024 + 1) })
   });
   assert.equal(tooLarge.status, 413);
+
+  const invalidUtf8 = await fetch(`${base}/admin/restore`, {
+    method: "POST",
+    headers: { cookie, "x-csrf-token": csrfToken, "content-type": "application/json" },
+    body: Buffer.from([0x7b, 0x22, 0x78, 0x22, 0x3a, 0x22, 0xc3, 0x28, 0x22, 0x7d])
+  });
+  assert.equal(invalidUtf8.status, 400);
+  assert.match((await invalidUtf8.json()).error, /valid UTF-8 JSON/i);
+  const unchangedAfterInvalidUtf8 = await fetch(`${base}/sdr/public/values`);
+  assert.equal((await unchangedAfterInvalidUtf8.json()).values["store.name"], "Atlas Market");
 });

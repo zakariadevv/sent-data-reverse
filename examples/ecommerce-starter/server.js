@@ -153,9 +153,13 @@ async function readJsonBody(request, maxBytes = 1024 * 1024) {
     }
     chunks.push(chunk);
   }
-  try { return JSON.parse(Buffer.concat(chunks, size).toString("utf8")); }
+  try {
+    const bytes = Buffer.concat(chunks, size);
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    return JSON.parse(text);
+  }
   catch {
-    const error = new Error("Backup must contain valid JSON.");
+    const error = new Error("Backup must contain valid UTF-8 JSON.");
     error.statusCode = 400;
     throw error;
   }
