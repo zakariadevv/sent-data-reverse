@@ -133,7 +133,11 @@ test("rejects invalid persisted values instead of exposing them", async () => {
     async set(key, value) { stored.set(key, structuredClone(value)); },
     async delete(key) { stored.delete(key); }
   };
-  const sdr = createSdr({ schema, adapter });
+  const publicSchema = {
+    ...schema,
+    "site.settings": { ...schema["site.settings"], public: true }
+  };
+  const sdr = createSdr({ schema: publicSchema, adapter });
 
   await assert.rejects(sdr.value("site.settings"), /must be of type "object"/);
   await assert.rejects(sdr.value("site.title"), /must be of type "string"/);
