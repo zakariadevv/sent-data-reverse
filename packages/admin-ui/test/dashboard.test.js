@@ -20,6 +20,7 @@ class FakeElement {
   addEventListener(name, callback) { this.listeners[name] = callback; }
   files = [];
   getAttribute(name) { return this.attributes[name]; }
+  removeAttribute(name) { delete this.attributes[name]; }
 }
 function fakeRoot() {
   const dispatchedEvents = [];
@@ -570,5 +571,43 @@ test("previews only safe HTTPS and local media product image URLs", async () => 
   assert.equal(imageStatus.textContent, "Product image assigned.");
   assert.equal(summary.textContent, "All 1 products have valid images.");
 
+  dashboard.destroy();
+});
+
+
+test("shows live product field validation and duplicate ID errors", async () => {
+  const root = fakeRoot();
+  const products = [
+    { id: "bag", name: "Canvas bag", description: "", price: 12, imageUrl: "" },
+    { id: "hat", name: "Sun hat", description: "", price: 8, imageUrl: "" }
+  ];
+  const fetchImpl = async (url) => {
+    const payload = url.endsWith("/schema")
+      ? { schema: { "products.catalog": { type: "array", editor: "products", default: products } } }
+      : url.endsWith("/stored-values")
+        ? { values: { "products.catalog": { exists: false } } }
+        : { values: { "products.catalog": products } };
+    return { ok: true, status: 200, json: async () => payload };
+  };
+  const dashboard = mountSdrAdminUI({ root, fetchImpl });
+  await dashboard.ready;
+  const inputs = walk(root, node => node.tagName === "input" && typeof node.name === "string" && node.name.endsWith("-id"));
+  assert.equal(inputs.length, 2);
+  inputs[1].value = "bag";
+  inputs[1].listeners.input();
+  assert.equal(inputs[0].attributes["aria-invalid"], "true");
+  assert.equal(inputs[1].attributes["aria-invalid"], "true");
+  const statuses = walk(root, node => node.className === "sdr-product-validation-status");
+  assert.match(statuses[0].textContent, /unique/);
+  inputs[1].value = "sun-hat";
+  inputs[1].listeners.input();
+  assert.equal(inputs[0].attributes["aria-invalid"], undefined);
+  assert.equal(inputs[1].attributes["aria-invalid"], undefined);
+  assert.match(statuses[1].textContent, /valid/);
+  const price = walk(root, node => node.tagName === "input" && typeof node.name === "string" && node.name.endsWith("-price"))[0];
+  price.value = "-1";
+  price.listeners.input();
+  assert.equal(price.attributes["aria-invalid"], "true");
+  assert.match(statuses[0].textContent, /Price must/);
   dashboard.destroy();
 });

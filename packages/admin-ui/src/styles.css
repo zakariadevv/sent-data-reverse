@@ -143,3 +143,16 @@
   cursor: not-allowed;
   opacity: 0.55;
 }
+
+.sdr-product-validation-status {
+  display: block;
+  color: #166534;
+  line-height: 1.45;
+}
+.sdr-product-validation-status[data-state="error"] {
+  color: #b91c1c;
+}
+.sdr-product-field input[aria-invalid="true"] {
+  border-color: #b91c1c;
+  outline-color: #b91c1c;
+}

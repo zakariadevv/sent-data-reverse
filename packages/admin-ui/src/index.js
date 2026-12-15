@@ -58,6 +58,44 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
         : `${missing} missing image(s); ${invalid} invalid image URL(s).`;
   }
 
+  function updateProductValidation() {
+    const ids = new Map();
+    for (const row of rows) {
+      const id = row.id.value.trim();
+      if (id) ids.set(id, (ids.get(id) || 0) + 1);
+    }
+    for (const row of rows) {
+      const issues = [];
+      const id = row.id.value.trim();
+      const name = row.name.value.trim();
+      const priceText = row.price.value.trim();
+      const price = Number(priceText);
+      const description = row.description.value;
+      const imageUrl = row.imageUrl.value.trim();
+      const checks = [
+        [row.id, !/^[a-z0-9-]{1,64}$/.test(id) || ids.get(id) > 1],
+        [row.name, name.length < 1 || name.length > 100],
+        [row.description, description.length > 500],
+        [row.price, !priceText || !Number.isFinite(price) || price < 0 || price > 1000000],
+        [row.imageUrl, imageUrl.length > 2048 || Boolean(imageUrl && !isSafeProductImageUrl(imageUrl))]
+      ];
+      if (!/^[a-z0-9-]{1,64}$/.test(id)) issues.push("Use a valid product ID (1–64 lowercase letters, numbers, or hyphens).");
+      else if (ids.get(id) > 1) issues.push("Product IDs must be unique.");
+      if (!name || name.length > 100) issues.push("Product name must contain 1–100 characters.");
+      if (description.length > 500) issues.push("Description must be at most 500 characters.");
+      if (!priceText || !Number.isFinite(price) || price < 0 || price > 1000000) issues.push("Price must be between 0 and 1,000,000.");
+      if (imageUrl.length > 2048 || (imageUrl && !isSafeProductImageUrl(imageUrl))) issues.push("Image URL must be HTTPS or a valid local media path (max 2,048 characters).");
+      for (const [input, invalid] of checks) {
+        if (invalid) input.setAttribute("aria-invalid", "true");
+        else input.removeAttribute("aria-invalid");
+      }
+      row._validationStatus.textContent = issues.length
+        ? issues.join(" ")
+        : "Product details are valid.";
+      row._validationStatus.setAttribute("data-state", issues.length ? "error" : "valid");
+    }
+  }
+
   function render() {
     root.replaceChildren();
     rows.length = 0;
@@ -67,6 +105,11 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
       const heading = element(document, "h3", {}, product.name || `Product ${index + 1}`);
       card.append(heading);
       const controls = {};
+      const validationStatus = element(document, "small", {
+        className: "sdr-product-validation-status",
+        role: "status",
+        "aria-live": "polite"
+      });
       const limits = { id: 64, name: 100, description: 500, imageUrl: 2048 };
       for (const [key, label, type] of fields) {
         const wrapper = element(document, "label", { className: "sdr-product-field" }, label);
@@ -230,11 +273,18 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
           upload.disabled = false;
         }
       });
-      card.append(imagePreview, imageStatus, fileInput, upload, browse, pickerHost, clearImage, uploadStatus, reorder);
+      card.append(validationStatus, imagePreview, imageStatus, fileInput, upload, browse, pickerHost, clearImage, uploadStatus, reorder);
       root.append(card);
+      controls._validationStatus = validationStatus;
       rows.push(controls);
+      for (const input of Object.values(controls)) {
+        if (input && typeof input.addEventListener === "function") {
+          input.addEventListener("input", updateProductValidation);
+        }
+      }
     });
     updateImageSummary();
+    updateProductValidation();
     const add = element(document, "button", { type: "button" }, "Add product");
     add.disabled = products.length >= 100;
     add.addEventListener("click", () => {
