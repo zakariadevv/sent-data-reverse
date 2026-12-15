@@ -4,12 +4,21 @@ function send(response, status, payload) {
   response.writeHead(status, {
     "content-type": "application/json; charset=utf-8",
     "cache-control": "no-store",
-    "x-content-type-options": "nosniff"
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "no-referrer",
+    "cross-origin-resource-policy": "same-origin",
+    "content-security-policy": "default-src 'none'; frame-ancestors 'none'"
   });
   response.end(JSON.stringify(payload));
 }
 
 async function readJson(request, limit) {
+  const contentType = String(request.headers["content-type"] || "").split(";", 1)[0].trim().toLowerCase();
+  if (contentType !== "application/json" && !/^application\\/[a-z0-9.+-]+\\+json$/.test(contentType)) {
+    const error = new Error("Content-Type must be application/json.");
+    error.statusCode = 415;
+    throw error;
+  }
   let body = "";
   let bytes = 0;
   for await (const chunk of request) {
@@ -158,7 +167,7 @@ export function createSdrAdminHandler({
       return send(response, 405, { error: "Method not allowed" });
     } catch (error) {
       const status = error.status ?? error.statusCode;
-      if (status === 400 || status === 404 || status === 409 || status === 413 || status === 501) {
+      if (status === 400 || status === 404 || status === 409 || status === 413 || status === 415 || status === 501) {
         return send(response, status, { error: error.message, ...(error.code ? { code: error.code } : {}) });
       }
       return send(response, 502, { error: "SDR admin request failed" });

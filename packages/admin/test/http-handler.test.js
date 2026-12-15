@@ -38,6 +38,9 @@ test("serves schema and values after host authorization", async () => {
     assert.equal(response.status, 200);
     assert.deepEqual((await response.json()).schema, { "site.title": { type: "string" } });
     assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.equal(response.headers.get("referrer-policy"), "no-referrer");
+    assert.equal(response.headers.get("cross-origin-resource-policy"), "same-origin");
+    assert.match(response.headers.get("content-security-policy"), /default-src 'none'/);
   });
 });
 
@@ -108,5 +111,39 @@ test("forwards conditional reset expectations through the bridge", async () => {
     });
     assert.equal(response.status, 200);
     assert.deepEqual(received, { expectedStoredValueExists: true, expectedStoredValue: "Old" });
+  });
+});
+
+
+test("requires JSON content types for update and reset bodies", async () => {
+  const handler = createSdrAdminHandler({ admin, authorize: async () => true });
+  await withServer(handler, async (base) => {
+    const update = await fetch(base + "/sdr/admin-api/values/site.title", {
+      method: "PUT",
+      headers: { "content-type": "text/plain" },
+      body: JSON.stringify({ value: "Ignored" })
+    });
+    assert.equal(update.status, 415);
+    assert.match((await update.json()).error, /Content-Type/);
+
+    const reset = await fetch(base + "/sdr/admin-api/values/site.title", {
+      method: "DELETE",
+      headers: { "content-type": "text/plain" },
+      body: JSON.stringify({})
+    });
+    assert.equal(reset.status, 415);
+  });
+});
+
+test("accepts structured JSON media types for admin updates", async () => {
+  const handler = createSdrAdminHandler({ admin, authorize: async () => true });
+  await withServer(handler, async (base) => {
+    const response = await fetch(base + "/sdr/admin-api/values/site.title", {
+      method: "PUT",
+      headers: { "content-type": "application/vnd.sdr+json; charset=utf-8" },
+      body: JSON.stringify({ value: "Typed correctly" })
+    });
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).value, "Typed correctly");
   });
 });
