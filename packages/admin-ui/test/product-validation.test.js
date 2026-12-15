@@ -65,7 +65,7 @@ test("validates product catalog constraints before sending a save request", asyn
   assert.equal(validationMessages.length, 2);
   for (const input of productInputs) {
     assert.ok(input.getAttribute("id"));
-    assert.equal(input.getAttribute("aria-describedby"), input.name.replace(/-([^-]+)$/, "-validation"));
+    assert.equal(input.getAttribute("aria-describedby"), "sdr-" + input.name.replace(/-([^-]+)$/, "-validation"));
   }
   assert.deepEqual(
     productInputs.map(input => input.getAttribute("id")),
