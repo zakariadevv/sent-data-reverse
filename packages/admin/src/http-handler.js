@@ -14,7 +14,7 @@ function send(response, status, payload) {
 
 async function readJson(request, limit) {
   const contentType = String(request.headers["content-type"] || "").split(";", 1)[0].trim().toLowerCase();
-  if (contentType !== "application/json" && !/^application\\/[a-z0-9.+-]+\\+json$/.test(contentType)) {
+  if (contentType !== "application/json" && !/^application\/[a-z0-9.+-]+\+json$/.test(contentType)) {
     const error = new Error("Content-Type must be application/json.");
     error.statusCode = 415;
     throw error;
