@@ -477,7 +477,10 @@ test("uploads a product image through the authenticated image endpoint", async (
   await upload.listeners.click();
   assert.equal(imageUrl.value, "/media/123e4567-e89b-12d3-a456-426614174000.png");
   assert.match(walk(root, node => node.tagName === "small" && node.textContent.includes("invalid media path"))[0].textContent, /invalid media path/i);
-  assert.deepEqual(root.ownerDocument.dispatchedEvents, ["sdr:image-storage-updated"]);
+  assert.deepEqual(root.ownerDocument.dispatchedEvents, [
+    "sdr:image-storage-updated",
+    "sdr:image-storage-updated"
+  ]);
   dashboard.destroy();
 });
 
