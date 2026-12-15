@@ -359,12 +359,12 @@ test("public SSE releases its subscription when the client disconnects", async (
     schema: { "site.title": { type: "string", default: "Hello", public: true } },
     adapter: new MapAdapter()
   });
-  const sdr = new Proxy(registry, {
-    get(target, property, receiver) {
-      if (property === "subscribe") return () => () => resolveUnsubscribe();
-      return Reflect.get(target, property, target);
+  const sdr = {
+    ...registry,
+    subscribe() {
+      return () => resolveUnsubscribe();
     }
-  });
+  };
   await withServer(async (base) => {
     const response = await fetch(base + "/sdr/public/events");
     const reader = response.body.getReader();
