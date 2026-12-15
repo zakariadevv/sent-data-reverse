@@ -30,7 +30,7 @@ function isJsonValue(value, ancestors = new WeakSet(), depth = 0) {
   for (const key of Reflect.ownKeys(value)) {
     if (typeof key !== "string") return false;
     if (Array.isArray(value) && key === "length") continue;
-    if (Array.isArray(value) && (!/^(0|[1-9]\\d*)$/.test(key) || Number(key) >= value.length)) return false;
+    if (Array.isArray(value) && (!Number.isSafeInteger(Number(key)) || String(Number(key)) !== key || Number(key) >= value.length)) return false;
     const descriptor = Object.getOwnPropertyDescriptor(value, key);
     if (!descriptor || !Object.hasOwn(descriptor, "value") || descriptor.enumerable !== true) return false;
     if (!isJsonValue(descriptor.value, ancestors, depth + 1)) return false;
