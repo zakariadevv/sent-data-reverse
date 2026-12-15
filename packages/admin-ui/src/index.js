@@ -159,10 +159,12 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
       controls.imageUrl.addEventListener("input", () => {
         updateImagePreview();
         updateImageSummary();
+        updateProductValidation();
       });
       controls.name.addEventListener("input", () => {
         heading.textContent = controls.name.value.trim() || `Product ${index + 1}`;
         updateImagePreview();
+        updateProductValidation();
       });
       updateImagePreview();
 
@@ -277,10 +279,8 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
       root.append(card);
       controls._validationStatus = validationStatus;
       rows.push(controls);
-      for (const input of Object.values(controls)) {
-        if (input && typeof input.addEventListener === "function") {
-          input.addEventListener("input", updateProductValidation);
-        }
+      for (const key of ["id", "description", "price"]) {
+        controls[key].addEventListener("input", updateProductValidation);
       }
     });
     updateImageSummary();
