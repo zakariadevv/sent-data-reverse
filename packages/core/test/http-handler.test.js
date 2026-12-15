@@ -11,7 +11,8 @@ import { createSdrHandler } from "../src/http-handler.js";
 const TOKEN = "test-token-with-at-least-thirty-two-characters";
 
 async function withServer(run, options = {}) {
-  const sdr = createSdr({
+  const { sdr: suppliedSdr, configureResponse, ...handlerOptions } = options;
+  const sdr = suppliedSdr ?? createSdr({
     schema: {
       "site.title": { type: "string", default: "Hello", maxLength: 20, public: true },
       "site.enabled": { type: "boolean", default: true },
@@ -20,7 +21,11 @@ async function withServer(run, options = {}) {
     },
     adapter: new MapAdapter()
   });
-  const server = createServer(createSdrHandler({ sdr, token: TOKEN, ...options }));
+  const handler = createSdrHandler({ sdr, token: TOKEN, ...handlerOptions });
+  const server = createServer((request, response) => {
+    configureResponse?.(response);
+    handler(request, response);
+  });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const address = server.address();
   try {
@@ -286,4 +291,76 @@ test("file storage returns HTTP conflict when concurrent conditional saves race"
     const final = await request(base, "/sdr/values/site.title");
     assert.ok(["Editor A", "Editor B"].includes((await final.json()).value));
   });
+});
+
+
+test("public SSE waits for backpressure and preserves changes during the initial write", async () => {
+  let forcedBackpressure = false;
+  await withServer(async (base) => {
+    const response = await fetch(base + "/sdr/public/events");
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let received = "";
+    const first = await reader.read();
+    received += decoder.decode(first.value, { stream: true });
+    assert.match(received, /event: update/);
+
+    const update = await request(base, "/sdr/values/site.title", {
+      method: "PUT", body: { value: "After backpressure" }
+    });
+    assert.equal(update.status, 200);
+
+    while (!received.includes("After backpressure")) {
+      const chunk = await reader.read();
+      assert.equal(chunk.done, false);
+      received += decoder.decode(chunk.value, { stream: true });
+    }
+    assert.match(received, /After backpressure/);
+    await reader.cancel();
+  }, {
+    configureResponse(response) {
+      const write = response.write.bind(response);
+      response.write = (chunk, ...args) => {
+        const result = write(chunk, ...args);
+        if (!forcedBackpressure && String(chunk).startsWith("event: update")) {
+          forcedBackpressure = true;
+          setTimeout(() => response.emit("drain"), 100);
+          return false;
+        }
+        return result;
+      };
+    }
+  });
+  assert.equal(forcedBackpressure, true);
+});
+
+test("public SSE ends cleanly when subscription setup throws", async () => {
+  const sdr = createSdr({
+    schema: { "site.title": { type: "string", default: "Hello", public: true } },
+    adapter: new MapAdapter()
+  });
+  sdr.subscribe = () => { throw new Error("subscription unavailable"); };
+  await withServer(async (base) => {
+    const response = await fetch(base + "/sdr/public/events");
+    assert.equal(response.status, 200);
+    assert.equal(await response.text(), "");
+  }, { sdr });
+});
+
+test("public SSE releases its subscription when the client disconnects", async () => {
+  let resolveUnsubscribe;
+  const unsubscribed = new Promise((resolve) => { resolveUnsubscribe = resolve; });
+  const sdr = createSdr({
+    schema: { "site.title": { type: "string", default: "Hello", public: true } },
+    adapter: new MapAdapter()
+  });
+  sdr.subscribe = () => resolveUnsubscribe;
+  await withServer(async (base) => {
+    const response = await fetch(base + "/sdr/public/events");
+    const reader = response.body.getReader();
+    const first = await reader.read();
+    assert.equal(first.done, false);
+    await reader.cancel();
+    await unsubscribed;
+  }, { sdr });
 });
