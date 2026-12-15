@@ -114,6 +114,7 @@ export function createSdr({ schema, adapter }) {
   const definitions = new Map(Object.entries(schema));
   for (const [key, definition] of definitions) validateDefinition(key, definition);
   const listeners = new Set();
+  let unsubscribeAdapter;
   const instanceId = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
 
   function notify(event) {
@@ -226,20 +227,37 @@ export function createSdr({ schema, adapter }) {
   function subscribe(listener) {
     if (typeof listener !== "function") throw new TypeError("listener must be a function.");
     listeners.add(listener);
-    const unsubscribeAdapter = adapter.subscribe?.((event) => {
-      if (!event || event.source === instanceId || typeof event.key !== "string") return;
+
+    // One upstream subscription per registry prevents duplicate remote delivery.
+    if (listeners.size === 1 && typeof adapter.subscribe === "function") {
       try {
-        const safeEvent = {
-          key: event.key,
-          value: validateValue(event.key, event.value),
-          ...(event.reset === true ? { reset: true } : {})
-        };
-        notify(safeEvent);
-      } catch { /* Ignore malformed or schema-incompatible remote events. */ }
-    });
+        unsubscribeAdapter = adapter.subscribe((event) => {
+          if (!event || event.source === instanceId || typeof event.key !== "string") return;
+          try {
+            const safeEvent = {
+              key: event.key,
+              value: validateValue(event.key, event.value),
+              ...(event.reset === true ? { reset: true } : {})
+            };
+            notify(safeEvent);
+          } catch { /* Ignore malformed or schema-incompatible remote events. */ }
+        });
+      } catch (error) {
+        listeners.delete(listener);
+        throw error;
+      }
+    }
+
+    let active = true;
     return () => {
+      if (!active) return;
+      active = false;
       listeners.delete(listener);
-      if (typeof unsubscribeAdapter === "function") unsubscribeAdapter();
+      if (listeners.size === 0 && typeof unsubscribeAdapter === "function") {
+        const unsubscribe = unsubscribeAdapter;
+        unsubscribeAdapter = undefined;
+        unsubscribe();
+      }
     };
   }
 
