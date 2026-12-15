@@ -44,7 +44,7 @@ const sdr = createSdr({
 await Promise.all([publisher.quit(), subscriber.quit()]);
 ```
 
-The caller must connect and close both clients. The publisher and subscriber should be separate Redis connections. The storage implementation remains responsible for durable reads and writes; Redis Pub/Sub carries change notifications only.
+Published events must be plain, lossless JSON objects: dense arrays, finite numbers other than negative zero, and no accessors, cycles, symbols, or unsupported object types. Serialization does not invoke `toJSON` hooks. Invalid events are rejected before Redis is called. The caller must connect and close both clients. The publisher and subscriber should be separate Redis connections. The storage implementation remains responsible for durable reads and writes; Redis Pub/Sub carries change notifications only.
 
 ## Delivery and reconnect considerations
 

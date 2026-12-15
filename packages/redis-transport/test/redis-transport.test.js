@@ -167,3 +167,32 @@ test("reports synchronous subscribe failures without leaving ready listeners", a
   stop();
   assert.equal(subscriber.listenerCount("ready"), 0);
 });
+
+
+test("publishes only lossless JSON events without invoking toJSON hooks", async () => {
+  const published = [];
+  const redis = redisPair();
+  const transport = createRedisTransport({
+    publisher: { async publish(channel, message) { published.push({ channel, message }); } },
+    subscriber: redis.subscriber
+  });
+  const inherited = Object.getOwnPropertyDescriptor(Object.prototype, "toJSON");
+  try {
+    Object.defineProperty(Object.prototype, "toJSON", {
+      configurable: true,
+      value() { throw new Error("toJSON must not run"); }
+    });
+    const event = { key: "site.title", value: "Safe", nested: [1, true] };
+    await transport.publish(event);
+    assert.deepEqual(JSON.parse(published[0].message), event);
+  } finally {
+    if (inherited) Object.defineProperty(Object.prototype, "toJSON", inherited);
+    else delete Object.prototype.toJSON;
+  }
+  const circular = {};
+  circular.self = circular;
+  for (const event of [undefined, [], circular, { value: undefined }, { value: -0 }, new Date()]) {
+    await assert.rejects(transport.publish(event), /lossless JSON objects|event must be an object/);
+  }
+  assert.equal(published.length, 1);
+});

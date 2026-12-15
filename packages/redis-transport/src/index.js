@@ -1,3 +1,37 @@
+function serializeEventValue(value, ancestors = new WeakSet(), depth = 0) {
+  const invalid = () => { throw new TypeError("Redis transport events must be lossless JSON objects."); };
+  if (value === null || typeof value === "string" || typeof value === "boolean") return JSON.stringify(value);
+  if (typeof value === "number") return Number.isFinite(value) && !Object.is(value, -0) ? JSON.stringify(value) : invalid();
+  if (!value || typeof value !== "object" || depth > 100 || ancestors.has(value)) return invalid();
+  try {
+    const array = Array.isArray(value);
+    if (!array) {
+      const prototype = Object.getPrototypeOf(value);
+      if (prototype !== Object.prototype && prototype !== null) return invalid();
+    } else {
+      for (let i = 0; i < value.length; i += 1) if (!Object.hasOwn(value, String(i))) return invalid();
+    }
+    ancestors.add(value);
+    const entries = [];
+    for (const key of Reflect.ownKeys(value)) {
+      if (typeof key !== "string") return invalid();
+      if (array && key === "length") continue;
+      if (array && (!/^(0|[1-9]\\d*)$/.test(key) || Number(key) >= value.length)) return invalid();
+      const descriptor = Object.getOwnPropertyDescriptor(value, key);
+      if (!descriptor || !Object.hasOwn(descriptor, "value") || descriptor.enumerable !== true) return invalid();
+      entries.push([key, descriptor.value]);
+    }
+    const result = array
+      ? `[${entries.map(([, item]) => serializeEventValue(item, ancestors, depth + 1)).join(",")}]`
+      : `{${entries.map(([key, item]) => `${JSON.stringify(key)}:${serializeEventValue(item, ancestors, depth + 1)}`).join(",")}}`;
+    ancestors.delete(value);
+    return result;
+  } catch (error) {
+    if (error instanceof TypeError && error.message === "Redis transport events must be lossless JSON objects.") throw error;
+    throw new TypeError("Redis transport events must be lossless JSON objects.", { cause: error });
+  }
+}
+
 /**
  * Creates a Redis Pub/Sub transport compatible with @sdr/core/shared-adapter.
  *
@@ -30,7 +64,9 @@ export function createRedisTransport({
       if (!event || typeof event !== "object" || Array.isArray(event)) {
         throw new TypeError("event must be an object.");
       }
-      await publisher.publish(channel, JSON.stringify(event));
+      if (Array.isArray(event)) throw new TypeError("event must be an object.");
+      const serialized = serializeEventValue(event);
+      await publisher.publish(channel, serialized);
     },
 
     subscribe(listener) {
