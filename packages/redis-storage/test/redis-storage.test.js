@@ -60,8 +60,8 @@ test("rejects invalid clients, keys, and non-JSON values", async () => {
   assert.throws(() => createRedisStorage({ client: {} }), /client must implement/);
   const storage = createRedisStorage({ client: createFakeRedis() });
   await assert.rejects(storage.get(""), /non-empty string/);
-  await assert.rejects(storage.set("x", undefined), /JSON-serializable/);
-  await assert.rejects(storage.set("x", 1n), /JSON-serializable/);
+  await assert.rejects(storage.set("x", undefined), /lossless JSON data/);
+  await assert.rejects(storage.set("x", 1n), /lossless JSON data/);
 });
 
 test("compareAndSet atomically accepts the expected value and rejects stale values", async () => {

@@ -35,6 +35,7 @@ test("Redis transport publishes JSON events and receives them", async () => {
 
   assert.deepEqual(received, [event]);
   stop();
+  await new Promise((resolve) => setImmediate(resolve));
   assert.equal(redis.listeners.get("sdr:changes").size, 0);
 });
 
