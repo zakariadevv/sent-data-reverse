@@ -70,11 +70,17 @@ function parseCookies(header = "") {
 }
 function attachSession(request, response) {
   const cookies = parseCookies(request.headers.cookie);
-  const [id, signature] = (cookies.sdr_demo_session || "").split(".");
-  if (!id || !signature || !safeEqual(signature, signSession(id))) return;
+  const cookie = cookies.sdr_demo_session;
+  if (!cookie) return;
+  const [id, signature] = cookie.split(".");
+  if (!id || !signature || !safeEqual(signature, signSession(id))) {
+    setSessionCookie(response, "", 0);
+    return;
+  }
   const session = sessions.get(id);
   if (!session || session.expiresAt <= Date.now()) {
     sessions.delete(id);
+    setSessionCookie(response, "", 0);
     return;
   }
   session.expiresAt = Date.now() + SESSION_TTL_MS;

@@ -342,6 +342,31 @@ test("demo admin session capacity is enforced and logout releases a slot", async
   assert.equal(loginAfterLogout.status, 303);
 });
 
+test("expired and tampered session cookies are cleared on the next request", async t => {
+  const { base, password } = await startStarter(t, { sessionTtlMs: 100 });
+
+  const login = await fetch(`${base}/admin/login`, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ password }),
+    redirect: "manual"
+  });
+  assert.equal(login.status, 303);
+  const cookie = login.headers.get("set-cookie")?.split(";")[0];
+  assert.ok(cookie);
+
+  const tampered = await fetch(`${base}/admin/csrf`, {
+    headers: { cookie: cookie.replace(/.$/, "x") }
+  });
+  assert.equal(tampered.status, 401);
+  assert.match(tampered.headers.get("set-cookie") || "", /Max-Age=0/);
+
+  await new Promise(resolve => setTimeout(resolve, 150));
+  const expired = await fetch(`${base}/admin/csrf`, { headers: { cookie } });
+  assert.equal(expired.status, 401);
+  assert.match(expired.headers.get("set-cookie") || "", /Max-Age=0/);
+});
+
 test("expired demo sessions are purged before checking session capacity", async t => {
   const { base, password } = await startStarter(t, {
     sessionMaxActive: 1,
