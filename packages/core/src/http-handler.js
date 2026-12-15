@@ -93,34 +93,64 @@ export function createSdrHandler({ sdr, token, maxBodyBytes = DEFAULT_BODY_LIMIT
       let initialized = false;
       let pendingChange = false;
       let updateQueue = Promise.resolve();
-      const publish = async () => {
-        if (closed) return;
-        const values = await sdr.publicValues();
-        if (!closed) response.write(`event: update\ndata: ${JSON.stringify({ values })}\n\n`);
-      };
-      const unsubscribe = sdr.subscribe(() => {
-        if (!initialized) {
-          pendingChange = true;
-          return;
-        }
-        updateQueue = updateQueue.then(publish).catch(() => {
-          if (!closed) response.end();
-        });
-      });
-      const heartbeat = setInterval(() => {
-        if (!closed) response.write(": keep-alive\n\n");
-      }, 25_000);
+      let heartbeat;
+      let unsubscribe;
       const cleanup = () => {
         if (closed) return;
         closed = true;
         clearInterval(heartbeat);
-        unsubscribe();
+        unsubscribe?.();
       };
+      const writeChunk = async (chunk) => {
+        if (closed || response.destroyed) return;
+        if (response.write(chunk)) return;
+        await new Promise((resolve, reject) => {
+          const finish = () => {
+            response.off("drain", onDrain);
+            response.off("close", onClose);
+            response.off("error", onError);
+          };
+          const onDrain = () => { finish(); resolve(); };
+          const onClose = () => { finish(); resolve(); };
+          const onError = (error) => { finish(); reject(error); };
+          response.once("drain", onDrain);
+          response.once("close", onClose);
+          response.once("error", onError);
+          if (response.destroyed) onClose();
+        });
+      };
+      const publish = async () => {
+        if (closed) return;
+        const values = await sdr.publicValues();
+        await writeChunk(`event: update\ndata: ${JSON.stringify({ values })}\n\n`);
+      };
+      try {
+        unsubscribe = sdr.subscribe(() => {
+          if (!initialized) {
+            pendingChange = true;
+            return;
+          }
+          updateQueue = updateQueue.then(publish).catch(() => {
+            cleanup();
+            if (!response.destroyed) response.end();
+          });
+        });
+      } catch {
+        response.end();
+        cleanup();
+        return;
+      }
+      heartbeat = setInterval(() => {
+        updateQueue = updateQueue.then(() => writeChunk(": keep-alive\n\n")).catch(() => {
+          cleanup();
+          if (!response.destroyed) response.end();
+        });
+      }, 25_000);
       response.on("close", cleanup);
       try {
         await publish();
         initialized = true;
-        if (pendingChange) updateQueue = updateQueue.then(publish).catch(() => response.end());
+        if (pendingChange) updateQueue = updateQueue.then(publish).catch(() => { cleanup(); if (!response.destroyed) response.end(); });
       } catch {
         response.end();
         cleanup();
