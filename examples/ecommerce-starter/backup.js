@@ -11,7 +11,29 @@ function invalidBackup(message) {
 }
 
 function isRecord(value) {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
+  try {
+    const prototype = Object.getPrototypeOf(value);
+    if (prototype !== Object.prototype && prototype !== null) return false;
+    return Reflect.ownKeys(value).every(key => {
+      if (typeof key !== "string") return false;
+      const descriptor = Object.getOwnPropertyDescriptor(value, key);
+      return Boolean(descriptor && Object.hasOwn(descriptor, "value"));
+    });
+  } catch {
+    // Proxies and exotic objects are not valid backup documents.
+    return false;
+  }
+}
+
+function isCanonicalTimestamp(value) {
+  if (typeof value !== "string") return false;
+  try {
+    const parsed = new Date(value);
+    return Number.isFinite(parsed.getTime()) && parsed.toISOString() === value;
+  } catch {
+    return false;
+  }
 }
 
 export async function createStoreBackup({ sdr, now = () => new Date() }) {
@@ -36,7 +58,7 @@ export async function restoreStoreBackup({ sdr, schema, backup }) {
   }
   if (!isRecord(schema) || !isRecord(backup) ||
       backup.format !== BACKUP_FORMAT || backup.version !== BACKUP_VERSION ||
-      typeof backup.createdAt !== "string" || !Number.isFinite(Date.parse(backup.createdAt)) ||
+      !isCanonicalTimestamp(backup.createdAt) ||
       !isRecord(backup.values)) {
     throw invalidBackup("Invalid SDR backup document.");
   }

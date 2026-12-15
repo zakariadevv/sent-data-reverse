@@ -217,3 +217,39 @@ test("rejects invalid backup download size limits", async () => {
     await assert.rejects(serializeStoreBackup({ sdr, maxBytes }), TypeError);
   }
 });
+
+
+test("rejects non-canonical timestamps and non-JSON backup objects without invoking getters", async () => {
+  const sdr = makeSdr({ "store.name": "Safe", "store.currency": "USD" });
+  const base = {
+    format: "sdr-store-backup",
+    version: 1,
+    createdAt: "2026-12-14T12:00:00.000Z",
+    values: { "store.name": "Unsafe", "store.currency": "USD" }
+  };
+  for (const createdAt of ["2026-12-14", "2026-12-14T12:00:00Z", "0"]) {
+    await assert.rejects(
+      restoreStoreBackup({ sdr, schema, backup: { ...base, createdAt } }),
+      error => error.statusCode === 400
+    );
+  }
+
+  let getterCalls = 0;
+  const valuesWithGetter = { ...base.values };
+  Object.defineProperty(valuesWithGetter, "store.name", {
+    enumerable: true,
+    get() { getterCalls += 1; return "Unsafe"; }
+  });
+  await assert.rejects(
+    restoreStoreBackup({ sdr, schema, backup: { ...base, values: valuesWithGetter } }),
+    error => error.statusCode === 400
+  );
+  assert.equal(getterCalls, 0);
+
+  const inherited = Object.assign(Object.create({ unexpected: true }), base);
+  await assert.rejects(
+    restoreStoreBackup({ sdr, schema, backup: inherited }),
+    error => error.statusCode === 400
+  );
+  assert.deepEqual(await sdr.values(), { "store.name": "Safe", "store.currency": "USD" });
+});
