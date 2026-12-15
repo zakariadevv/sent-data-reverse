@@ -1,4 +1,62 @@
 
+
+function serializeJsonValue(value, ancestors = new WeakSet(), depth = 0) {
+  if (value === null) return "null";
+  if (typeof value === "string" || typeof value === "boolean") return JSON.stringify(value);
+  if (typeof value === "number") {
+    if (!Number.isFinite(value) || Object.is(value, -0)) {
+      throw new TypeError("Redis storage values must be lossless JSON data.");
+    }
+    return JSON.stringify(value);
+  }
+  if (typeof value !== "object" || depth > 100 || ancestors.has(value)) {
+    throw new TypeError("Redis storage values must be lossless JSON data.");
+  }
+
+  try {
+    const isArray = Array.isArray(value);
+    if (isArray) {
+      for (let index = 0; index < value.length; index += 1) {
+        if (!Object.hasOwn(value, String(index))) {
+          throw new TypeError("Redis storage values must be lossless JSON data.");
+        }
+      }
+    } else {
+      const prototype = Object.getPrototypeOf(value);
+      if (prototype !== Object.prototype && prototype !== null) {
+        throw new TypeError("Redis storage values must be lossless JSON data.");
+      }
+    }
+
+    ancestors.add(value);
+    const keys = Reflect.ownKeys(value);
+    const entries = [];
+    for (const key of keys) {
+      if (typeof key !== "string") {
+        throw new TypeError("Redis storage values must be lossless JSON data.");
+      }
+      if (isArray && key === "length") continue;
+      if (isArray && (!Number.isSafeInteger(Number(key)) || Number(key) < 0 ||
+          String(Number(key)) !== key || Number(key) >= value.length)) {
+        throw new TypeError("Redis storage values must be lossless JSON data.");
+      }
+      const descriptor = Object.getOwnPropertyDescriptor(value, key);
+      if (!descriptor || !Object.hasOwn(descriptor, "value") || descriptor.enumerable !== true) {
+        throw new TypeError("Redis storage values must be lossless JSON data.");
+      }
+      entries.push([key, descriptor.value]);
+    }
+    const serialized = isArray
+      ? `[${entries.map(([, item]) => serializeJsonValue(item, ancestors, depth + 1)).join(",")}]`
+      : `{${entries.map(([key, item]) => `${JSON.stringify(key)}:${serializeJsonValue(item, ancestors, depth + 1)}`).join(",")}`;
+    ancestors.delete(value);
+    return serialized;
+  } catch (error) {
+    if (error instanceof TypeError && error.message === "Redis storage values must be lossless JSON data.") throw error;
+    throw new TypeError("Redis storage values must be lossless JSON data.", { cause: error });
+  }
+}
+
 const COMPARE_AND_DELETE_SCRIPT = `
 local current = redis.call("GET", KEYS[1])
 if ARGV[1] == "0" then
@@ -56,15 +114,7 @@ export function createRedisStorage({ client, prefix = "sdr:data:" } = {}) {
     },
 
     async set(key, value) {
-      let serialized;
-      try {
-        serialized = JSON.stringify(value);
-      } catch (error) {
-        throw new TypeError("Redis storage values must be JSON-serializable.", { cause: error });
-      }
-      if (serialized === undefined) {
-        throw new TypeError("Redis storage values must be JSON-serializable.");
-      }
+      const serialized = serializeJsonValue(value);
       await client.set(redisKey(key), serialized);
     },
 
@@ -73,11 +123,8 @@ export function createRedisStorage({ client, prefix = "sdr:data:" } = {}) {
         throw new Error("Redis client must implement eval() for atomic compareAndSet.");
       }
       const expectedExists = expectedValue === undefined ? "0" : "1";
-      const expectedSerialized = expectedExists === "0" ? "" : JSON.stringify(expectedValue);
-      const nextSerialized = JSON.stringify(nextValue);
-      if (nextSerialized === undefined || (expectedExists === "1" && expectedSerialized === undefined)) {
-        throw new TypeError("Redis compareAndSet values must be JSON-serializable.");
-      }
+      const expectedSerialized = expectedExists === "0" ? "" : serializeJsonValue(expectedValue);
+      const nextSerialized = serializeJsonValue(nextValue);
       const result = await client.eval(COMPARE_AND_SET_SCRIPT, {
         keys: [redisKey(key)],
         arguments: [expectedExists, expectedSerialized, nextSerialized]
@@ -90,10 +137,7 @@ export function createRedisStorage({ client, prefix = "sdr:data:" } = {}) {
         throw new Error("Redis client must implement eval() for atomic compareAndDelete.");
       }
       const expectedExists = expectedValue === undefined ? "0" : "1";
-      const expectedSerialized = expectedExists === "0" ? "" : JSON.stringify(expectedValue);
-      if (expectedExists === "1" && expectedSerialized === undefined) {
-        throw new TypeError("Redis compareAndDelete value must be JSON-serializable.");
-      }
+      const expectedSerialized = expectedExists === "0" ? "" : serializeJsonValue(expectedValue);
       const result = await client.eval(COMPARE_AND_DELETE_SCRIPT, {
         keys: [redisKey(key)],
         arguments: [expectedExists, expectedSerialized]

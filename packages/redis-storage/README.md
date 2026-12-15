@@ -23,7 +23,7 @@ console.log(await storage.get("site.title"));
 await storage.delete("site.title");
 ```
 
-The application owns Redis connection lifecycle, persistence, backups, access control, and network security.
+The adapter accepts only lossless JSON data (plain objects and dense arrays, finite non-negative-zero numbers, and no accessors, cycles, or unsupported values). It does not invoke inherited `toJSON` hooks. The application owns Redis connection lifecycle, persistence, backups, access control, and network security.
 
 ## Atomic conditional updates
 
