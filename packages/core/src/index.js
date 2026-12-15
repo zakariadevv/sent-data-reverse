@@ -50,7 +50,16 @@ function isPlainJsonObject(value, root = true, ancestors = new WeakSet(), depth 
   ancestors.add(value);
   for (const key of Reflect.ownKeys(value)) {
     if (typeof key !== "string") return false;
-    const child = value[key];
+    if (Array.isArray(value) && key === "length") continue;
+    if (Array.isArray(value) && (!/^(0|[1-9]\\d*)$/.test(key) || Number(key) >= value.length)) {
+      return false;
+    }
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    // JSON serialization must never execute getters or silently drop properties.
+    if (!descriptor || !Object.hasOwn(descriptor, "value") || descriptor.enumerable !== true) {
+      return false;
+    }
+    const child = descriptor.value;
     if (child === null || typeof child === "string" || typeof child === "boolean") continue;
     if (typeof child === "number" && Number.isFinite(child)) continue;
     if (typeof child !== "object" || !isPlainJsonObject(child, false, ancestors, depth + 1)) return false;

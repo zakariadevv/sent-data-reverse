@@ -173,3 +173,32 @@ test("accepts only recursively JSON-safe object values", async () => {
     await assert.rejects(sdr.setValue("site.settings", value), /must be of type "object"/);
   }
 });
+
+
+test("rejects object accessors and properties that JSON serialization would omit", async () => {
+  const sdr = createSdr({ schema, adapter: memoryAdapter() });
+  let getterCalls = 0;
+  const accessor = {};
+  Object.defineProperty(accessor, "secret", {
+    enumerable: true,
+    get() { getterCalls += 1; return "exposed"; }
+  });
+  const hidden = {};
+  Object.defineProperty(hidden, "secret", { value: "hidden", enumerable: false });
+  const symbolKey = { [Symbol("private")]: "value" };
+  const arrayWithExtraProperty = [1, 2];
+  arrayWithExtraProperty.label = "not JSON data";
+  const arrayWithAccessor = [1];
+  Object.defineProperty(arrayWithAccessor, "0", {
+    enumerable: true,
+    get() { getterCalls += 1; return 1; }
+  });
+
+  for (const value of [accessor, hidden, symbolKey, arrayWithExtraProperty, arrayWithAccessor]) {
+    await assert.rejects(
+      sdr.setValue("site.settings", value),
+      /must be of type "object"/
+    );
+  }
+  assert.equal(getterCalls, 0);
+});
