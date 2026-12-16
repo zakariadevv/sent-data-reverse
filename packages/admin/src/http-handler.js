@@ -79,7 +79,7 @@ export function createSdrAdminHandler({
     throw new TypeError("basePath must be an absolute pathname without a trailing slash.");
   }
   if (!Number.isSafeInteger(maxBodyBytes) || maxBodyBytes < 1) {
-    throw new TypeError("maxBodyBytes must be a positive integer.");
+    throw new TypeError("maxBodyBytes must be a positive safe integer.");
   }
 
   return async function sdrAdminHandler(request, response) {
