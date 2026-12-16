@@ -21,14 +21,19 @@ async function readJson(request, limit) {
   }
   const chunks = [];
   let bytes = 0;
+  let tooLarge = false;
   for await (const chunk of request) {
     bytes += chunk.length;
     if (bytes > limit) {
-      const error = new Error("Request body is too large.");
-      error.statusCode = 413;
-      throw error;
+      tooLarge = true;
+      continue;
     }
-    chunks.push(chunk);
+    if (!tooLarge) chunks.push(chunk);
+  }
+  if (tooLarge) {
+    const error = new Error("Request body is too large.");
+    error.statusCode = 413;
+    throw error;
   }
   try {
     const body = new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks, bytes));

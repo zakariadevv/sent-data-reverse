@@ -74,6 +74,21 @@ test("validates input, limits body size, and maps upstream errors", async () => 
   });
 });
 
+test("drains oversized JSON request bodies before returning 413", async () => {
+  const handler = createSdrAdminHandler({ admin, authorize: async () => true, maxBodyBytes: 16 });
+  await withServer(handler, async (base) => {
+    const oversized = await fetch(base + "/sdr/admin-api/values/site.title", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ value: "x".repeat(100) })
+    });
+    assert.equal(oversized.status, 413);
+    assert.match((await oversized.json()).error, /too large/i);
+    const following = await fetch(base + "/sdr/admin-api/values/site.title");
+    assert.equal(following.status, 200);
+  });
+});
+
 test("validates handler configuration", () => {
   assert.throws(() => createSdrAdminHandler({ admin, authorize: true }), /authorize/);
   assert.throws(() => createSdrAdminHandler({ admin, authorize() {}, basePath: "/bad/" }), /basePath/);
