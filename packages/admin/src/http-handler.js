@@ -1,176 +1,169 @@
-const DEFAULT_BODY_LIMIT = 64 * 1024;
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { createSdrAdminHandler } from "../src/http-handler.js";
 
-function send(response, status, payload) {
-  response.writeHead(status, {
-    "content-type": "application/json; charset=utf-8",
-    "cache-control": "no-store",
-    "x-content-type-options": "nosniff",
-    "referrer-policy": "no-referrer",
-    "cross-origin-resource-policy": "same-origin",
-    "content-security-policy": "default-src 'none'; frame-ancestors 'none'"
+const values = { "site.title": "Hello", "site.enabled": true };
+const admin = {
+  async getSchema() { return { "site.title": { type: "string" } }; },
+  async getValues() { return structuredClone(values); },
+  async getStoredValues() { return { "site.title": { exists: true, value: values["site.title"] } }; },
+  async getValue(key) { if (!Object.hasOwn(values, key)) { const e = new Error("Unknown key"); e.status = 404; throw e; } return values[key]; },
+  async setValue(key, value) { if (!Object.hasOwn(values, key)) { const e = new Error("Unknown key"); e.status = 404; throw e; } values[key] = value; return value; },
+  async resetValue(key) { if (!Object.hasOwn(values, key)) { const e = new Error("Unknown key"); e.status = 404; throw e; } values[key] = key === "site.title" ? "Hello" : true; return values[key]; }
+};
+
+async function withServer(handler, run) {
+  const server = createServer(handler);
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try { await run(base); }
+  finally { await new Promise((resolve, reject) => server.close((e) => e ? reject(e) : resolve())); }
+}
+
+test("requires host application authorization for every route", async () => {
+  let checks = 0;
+  const handler = createSdrAdminHandler({ admin, authorize: async () => { checks++; return false; } });
+  await withServer(handler, async (base) => {
+    assert.equal((await fetch(base + "/sdr/admin-api/schema")).status, 401);
+    assert.equal((await fetch(base + "/sdr/admin-api/values/site.title", { method: "PUT", body: JSON.stringify({ value: "No" }) })).status, 401);
+    assert.equal(checks, 2);
   });
-  response.end(JSON.stringify(payload));
-}
+});
 
-async function readJson(request, limit) {
-  const contentType = String(request.headers["content-type"] || "").split(";", 1)[0].trim().toLowerCase();
-  if (contentType !== "application/json" && !/^application\/[a-z0-9.+-]+\+json$/.test(contentType)) {
-    const error = new Error("Content-Type must be application/json.");
-    error.statusCode = 415;
-    throw error;
-  }
-  let body = "";
-  let bytes = 0;
-  for await (const chunk of request) {
-    bytes += chunk.length;
-    if (bytes > limit) {
-      const error = new Error("Request body is too large.");
-      error.statusCode = 413;
-      throw error;
-    }
-    body += chunk;
-  }
-  try {
-    return JSON.parse(body);
-  } catch {
-    const error = new Error("Request body must be valid JSON.");
-    error.statusCode = 400;
-    throw error;
-  }
-}
+test("serves schema and values after host authorization", async () => {
+  const handler = createSdrAdminHandler({ admin, authorize: async (request) => request.headers.cookie === "session=valid" });
+  await withServer(handler, async (base) => {
+    const response = await fetch(base + "/sdr/admin-api/schema", { headers: { cookie: "session=valid" } });
+    assert.equal(response.status, 200);
+    assert.deepEqual((await response.json()).schema, { "site.title": { type: "string" } });
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.equal(response.headers.get("referrer-policy"), "no-referrer");
+    assert.equal(response.headers.get("cross-origin-resource-policy"), "same-origin");
+    assert.match(response.headers.get("content-security-policy"), /default-src 'none'/);
+  });
+});
 
-/**
- * Creates an application-owned, authenticated HTTP bridge for an SDR admin client.
- * The authorize callback must validate the host application's real user session
- * and permissions. The SDR bearer token remains on the server.
- *
- * Routes:
- * GET    /sdr/admin-api/schema
- * GET    /sdr/admin-api/values
- * GET    /sdr/admin-api/values/:key
- * PUT    /sdr/admin-api/values/:key   { "value": ... }
- * DELETE /sdr/admin-api/values/:key
- */
-export function createSdrAdminHandler({
-  admin,
-  authorize,
-  basePath = "/sdr/admin-api",
-  maxBodyBytes = DEFAULT_BODY_LIMIT
-}) {
-  for (const method of ["getSchema", "getValues", "getStoredValues", "getValue", "setValue", "resetValue"]) {
-    if (typeof admin?.[method] !== "function") {
-      throw new TypeError("admin must be an @sdr/admin client.");
-    }
-  }
-  if (typeof authorize !== "function") {
-    throw new TypeError("authorize must be an async function that checks the host application's session and permissions.");
-  }
-  if (typeof basePath !== "string" || !basePath.startsWith("/") || basePath.endsWith("/") || basePath.includes("?") || basePath.includes("#")) {
-    throw new TypeError("basePath must be an absolute pathname without a trailing slash.");
-  }
-  if (!Number.isInteger(maxBodyBytes) || maxBodyBytes < 1) {
-    throw new TypeError("maxBodyBytes must be a positive integer.");
-  }
+test("supports update, read and reset without exposing an SDR token", async () => {
+  const handler = createSdrAdminHandler({ admin, authorize: async () => true });
+  await withServer(handler, async (base) => {
+    const update = await fetch(base + "/sdr/admin-api/values/site.title", {
+      method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ value: "Changed" })
+    });
+    assert.equal((await update.json()).value, "Changed");
+    const read = await fetch(base + "/sdr/admin-api/values/site.title");
+    assert.equal((await read.json()).value, "Changed");
+    const reset = await fetch(base + "/sdr/admin-api/values/site.title", { method: "DELETE" });
+    assert.equal((await reset.json()).value, "Hello");
+  });
+});
 
-  return async function sdrAdminHandler(request, response) {
-    let pathname;
-    try {
-      pathname = new URL(request.url, "http://sdr.local").pathname;
-    } catch {
-      return send(response, 400, { error: "Invalid request URL" });
-    }
+test("validates input, limits body size, and maps upstream errors", async () => {
+  const handler = createSdrAdminHandler({ admin, authorize: async () => true, maxBodyBytes: 16 });
+  await withServer(handler, async (base) => {
+    const missing = await fetch(base + "/sdr/admin-api/values/site.title", {
+      method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ other: 1 })
+    });
+    assert.equal(missing.status, 400);
+    const large = await fetch(base + "/sdr/admin-api/values/site.title", {
+      method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ value: "a".repeat(100) })
+    });
+    assert.equal(large.status, 413);
+    const unknown = await fetch(base + "/sdr/admin-api/values/missing");
+    assert.equal(unknown.status, 404);
+  });
+});
 
-    if (pathname !== basePath && !pathname.startsWith(basePath + "/")) {
-      return send(response, 404, { error: "Not found" });
-    }
+test("validates handler configuration", () => {
+  assert.throws(() => createSdrAdminHandler({ admin, authorize: true }), /authorize/);
+  assert.throws(() => createSdrAdminHandler({ admin, authorize() {}, basePath: "/bad/" }), /basePath/);
+});
 
-    try {
-      const allowed = await authorize(request);
-      if (allowed !== true) return send(response, 401, { error: "Unauthorized" });
-    } catch {
-      return send(response, 500, { error: "Authorization check failed" });
-    }
 
-    const route = pathname.slice(basePath.length) || "/";
-    try {
-      if (route === "/schema" && request.method === "GET") {
-        return send(response, 200, { schema: await admin.getSchema() });
-      }
-      if (route === "/values" && request.method === "GET") {
-        return send(response, 200, { values: await admin.getValues() });
-      }
-      if (route === "/stored-values" && request.method === "GET") {
-        return send(response, 200, { values: await admin.getStoredValues() });
-      }
-
-      const match = route.match(/^\/values\/([^/]+)$/);
-      if (!match) return send(response, 404, { error: "Not found" });
-
-      let key;
-      try {
-        key = decodeURIComponent(match[1]);
-      } catch {
-        return send(response, 400, { error: "Invalid key encoding" });
-      }
-      if (!key) return send(response, 400, { error: "Invalid key" });
-
-      if (request.method === "GET") {
-        return send(response, 200, { key, value: await admin.getValue(key) });
-      }
-      if (request.method === "PUT") {
-        const body = await readJson(request, maxBodyBytes);
-        if (!body || typeof body !== "object" || Array.isArray(body) || !Object.hasOwn(body, "value")) {
-          return send(response, 400, { error: 'JSON body must contain a "value" property.' });
-        }
-        const options = {};
-        if (Object.hasOwn(body, "expectedStoredValueExists")) {
-          if (typeof body.expectedStoredValueExists !== "boolean") {
-            return send(response, 400, { error: '"expectedStoredValueExists" must be a boolean.' });
-          }
-          options.expectedStoredValueExists = body.expectedStoredValueExists;
-          if (body.expectedStoredValueExists) {
-            if (!Object.hasOwn(body, "expectedStoredValue")) {
-              return send(response, 400, { error: 'Conditional updates must include "expectedStoredValue".' });
-            }
-            options.expectedStoredValue = body.expectedStoredValue;
-          }
-        }
-        return send(response, 200, {
-          key,
-          value: await admin.setValue(key, body.value, options)
-        });
-      }
-      if (request.method === "DELETE") {
-        const hasBody = Number(request.headers["content-length"] || 0) > 0 || Boolean(request.headers["transfer-encoding"]);
-        const options = {};
-        if (hasBody) {
-          const body = await readJson(request, maxBodyBytes);
-          if (!body || typeof body !== "object" || Array.isArray(body)) {
-            return send(response, 400, { error: "Reset body must be a JSON object." });
-          }
-          if (Object.hasOwn(body, "expectedStoredValueExists")) {
-            if (typeof body.expectedStoredValueExists !== "boolean") {
-              return send(response, 400, { error: '"expectedStoredValueExists" must be a boolean.' });
-            }
-            options.expectedStoredValueExists = body.expectedStoredValueExists;
-            if (body.expectedStoredValueExists) {
-              if (!Object.hasOwn(body, "expectedStoredValue")) {
-                return send(response, 400, { error: '"expectedStoredValue" is required when it exists.' });
-              }
-              options.expectedStoredValue = body.expectedStoredValue;
-            }
-          }
-        }
-        return send(response, 200, { key, value: await admin.resetValue(key, options), reset: true });
-      }
-      response.setHeader("allow", "GET, PUT, DELETE");
-      return send(response, 405, { error: "Method not allowed" });
-    } catch (error) {
-      const status = error.status ?? error.statusCode;
-      if (status === 400 || status === 404 || status === 409 || status === 413 || status === 415 || status === 501) {
-        return send(response, status, { error: error.message, ...(error.code ? { code: error.code } : {}) });
-      }
-      return send(response, 502, { error: "SDR admin request failed" });
-    }
+test("exposes stored values and forwards conditional update expectations", async () => {
+  let receivedOptions;
+  const conditionalAdmin = {
+    ...admin,
+    async setValue(key, value, options) { receivedOptions = options; values[key] = value; return value; }
   };
-}
+  const handler = createSdrAdminHandler({ admin: conditionalAdmin, authorize: async () => true });
+  await withServer(handler, async (base) => {
+    const stored = await fetch(base + "/sdr/admin-api/stored-values");
+    assert.deepEqual((await stored.json()).values["site.title"], { exists: true, value: "Hello" });
+    const update = await fetch(base + "/sdr/admin-api/values/site.title", {
+      method: "PUT", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ value: "New", expectedStoredValueExists: true, expectedStoredValue: "Hello" })
+    });
+    assert.equal(update.status, 200);
+    assert.deepEqual(receivedOptions, { expectedStoredValueExists: true, expectedStoredValue: "Hello" });
+  });
+});
+
+
+test("forwards conditional reset expectations through the bridge", async () => {
+  let received;
+  const conditionalAdmin = { ...admin, async resetValue(key, options) { received = options; return "Hello"; } };
+  const handler = createSdrAdminHandler({ admin: conditionalAdmin, authorize: async () => true });
+  await withServer(handler, async (base) => {
+    const response = await fetch(base + "/sdr/admin-api/values/site.title", {
+      method: "DELETE", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ expectedStoredValueExists: true, expectedStoredValue: "Old" })
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(received, { expectedStoredValueExists: true, expectedStoredValue: "Old" });
+  });
+});
+
+
+test("requires JSON content types for update and reset bodies", async () => {
+  const handler = createSdrAdminHandler({ admin, authorize: async () => true });
+  await withServer(handler, async (base) => {
+    const update = await fetch(base + "/sdr/admin-api/values/site.title", {
+      method: "PUT",
+      headers: { "content-type": "text/plain" },
+      body: JSON.stringify({ value: "Ignored" })
+    });
+    assert.equal(update.status, 415);
+    assert.match((await update.json()).error, /Content-Type/);
+
+    const reset = await fetch(base + "/sdr/admin-api/values/site.title", {
+      method: "DELETE",
+      headers: { "content-type": "text/plain" },
+      body: JSON.stringify({})
+    });
+    assert.equal(reset.status, 415);
+  });
+});
+
+test("accepts structured JSON media types for admin updates", async () => {
+  const handler = createSdrAdminHandler({ admin, authorize: async () => true });
+  await withServer(handler, async (base) => {
+    const response = await fetch(base + "/sdr/admin-api/values/site.title", {
+      method: "PUT",
+      headers: { "content-type": "application/vnd.sdr+json; charset=utf-8" },
+      body: JSON.stringify({ value: "Typed correctly" })
+    });
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).value, "Typed correctly");
+  });
+});
+
+
+test("rejects malformed UTF-8 JSON before forwarding an admin update", async () => {
+  let writes = 0;
+  const guardedAdmin = {
+    ...admin,
+    async setValue(key, value) { writes++; return value; }
+  };
+  const handler = createSdrAdminHandler({ admin: guardedAdmin, authorize: async () => true });
+  await withServer(handler, async (base) => {
+    const response = await fetch(base + "/sdr/admin-api/values/site.title", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: Buffer.from([0x7b, 0x22, 0x76, 0x61, 0x6c, 0x75, 0x65, 0x22, 0x3a, 0x22, 0xc3, 0x28, 0x22, 0x7d])
+    });
+    assert.equal(response.status, 400);
+    assert.match((await response.json()).error, /valid UTF-8 JSON/i);
+    assert.equal(writes, 0);
+  });
+});
