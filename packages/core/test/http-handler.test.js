@@ -414,17 +414,3 @@ test("rejects malformed UTF-8 JSON without changing stored values", async () => 
     assert.equal((await current.json()).value, "Hello");
   });
 });
-
-test("rejects malformed UTF-8 JSON without changing stored values", async () => {
-  await withServer(async (base) => {
-    const malformed = await fetch(base + "/sdr/values/site.title", {
-      method: "PUT",
-      headers: { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" },
-      body: Buffer.from([0x7b, 0x22, 0x76, 0x61, 0x6c, 0x75, 0x65, 0x22, 0x3a, 0x22, 0xc3, 0x28, 0x22, 0x7d])
-    });
-    assert.equal(malformed.status, 400);
-    assert.match((await malformed.json()).error, /valid UTF-8 JSON/i);
-    const current = await request(base, "/sdr/values/site.title");
-    assert.equal((await current.json()).value, "Hello");
-  });
-});

@@ -167,22 +167,3 @@ test("rejects malformed UTF-8 JSON before forwarding an admin update", async () 
     assert.equal(writes, 0);
   });
 });
-
-test("rejects malformed UTF-8 JSON before forwarding an admin update", async () => {
-  let writes = 0;
-  const guardedAdmin = {
-    ...admin,
-    async setValue(key, value) { writes++; return value; }
-  };
-  const handler = createSdrAdminHandler({ admin: guardedAdmin, authorize: async () => true });
-  await withServer(handler, async (base) => {
-    const response = await fetch(base + "/sdr/admin-api/values/site.title", {
-      method: "PUT",
-      headers: { "content-type": "application/json" },
-      body: Buffer.from([0x7b, 0x22, 0x76, 0x61, 0x6c, 0x75, 0x65, 0x22, 0x3a, 0x22, 0xc3, 0x28, 0x22, 0x7d])
-    });
-    assert.equal(response.status, 400);
-    assert.match((await response.json()).error, /valid UTF-8 JSON/i);
-    assert.equal(writes, 0);
-  });
-});
