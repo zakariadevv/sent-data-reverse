@@ -147,6 +147,8 @@ test("requires JSON content types for update and reset bodies", async () => {
       body: JSON.stringify({})
     });
     assert.equal(reset.status, 415);
+    const following = await fetch(base + "/sdr/admin-api/values/site.title");
+    assert.equal(following.status, 200);
   });
 });
 
