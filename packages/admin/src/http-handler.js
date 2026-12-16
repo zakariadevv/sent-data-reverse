@@ -103,13 +103,25 @@ export function createSdrAdminHandler({
 
     const route = pathname.slice(basePath.length) || "/";
     try {
-      if (route === "/schema" && request.method === "GET") {
+      if (route === "/schema") {
+        if (request.method !== "GET") {
+          response.setHeader("allow", "GET");
+          return send(response, 405, { error: "Method not allowed" });
+        }
         return send(response, 200, { schema: await admin.getSchema() });
       }
-      if (route === "/values" && request.method === "GET") {
+      if (route === "/values") {
+        if (request.method !== "GET") {
+          response.setHeader("allow", "GET");
+          return send(response, 405, { error: "Method not allowed" });
+        }
         return send(response, 200, { values: await admin.getValues() });
       }
-      if (route === "/stored-values" && request.method === "GET") {
+      if (route === "/stored-values") {
+        if (request.method !== "GET") {
+          response.setHeader("allow", "GET");
+          return send(response, 405, { error: "Method not allowed" });
+        }
         return send(response, 200, { values: await admin.getStoredValues() });
       }
 

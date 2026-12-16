@@ -186,3 +186,22 @@ test("rejects malformed UTF-8 JSON before forwarding an admin update", async () 
     assert.equal(writes, 0);
   });
 });
+
+
+test("returns 405 and an Allow header for unsupported collection methods", async () => {
+  const handler = createSdrAdminHandler({ admin, authorize: async () => true });
+  await withServer(handler, async (base) => {
+    for (const [path, method, allowed] of [
+      ["/sdr/admin-api/schema", "POST", "GET"],
+      ["/sdr/admin-api/values", "PUT", "GET"],
+      ["/sdr/admin-api/stored-values", "DELETE", "GET"]
+    ]) {
+      const response = await fetch(base + path, { method });
+      assert.equal(response.status, 405);
+      assert.equal(response.headers.get("allow"), allowed);
+      assert.match((await response.json()).error, /method not allowed/i);
+    }
+    const unknown = await fetch(base + "/sdr/admin-api/not-a-route", { method: "POST" });
+    assert.equal(unknown.status, 404);
+  });
+});
