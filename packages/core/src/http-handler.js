@@ -1,416 +1,278 @@
-import test from "node:test";
-import assert from "node:assert/strict";
-import { createServer } from "node:http";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
-import { createFileAdapter } from "../src/file-adapter.js";
-import { createSdr } from "../src/index.js";
-import { createSdrHandler } from "../src/http-handler.js";
+import { timingSafeEqual } from "node:crypto";
 
-const TOKEN = "test-token-with-at-least-thirty-two-characters";
+const DEFAULT_BODY_LIMIT = 64 * 1024;
 
-async function withServer(run, options = {}) {
-  const { sdr: suppliedSdr, configureResponse, ...handlerOptions } = options;
-  const sdr = suppliedSdr ?? createSdr({
-    schema: {
-      "site.title": { type: "string", default: "Hello", maxLength: 20, public: true },
-      "site.enabled": { type: "boolean", default: true },
-      "site.links": { type: "array", default: [] },
-      "site.settings": { type: "object", default: { theme: "light" } }
-    },
-    adapter: new MapAdapter()
+function send(response, status, payload, headers = {}) {
+  response.writeHead(status, {
+    "content-type": "application/json; charset=utf-8",
+    "cache-control": "no-store",
+    "x-content-type-options": "nosniff",
+    ...headers
   });
-  const handler = createSdrHandler({ sdr, token: TOKEN, ...handlerOptions });
-  const server = createServer((request, response) => {
-    configureResponse?.(response);
-    handler(request, response);
-  });
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const address = server.address();
+  response.end(JSON.stringify(payload));
+}
+
+function isAuthorized(request, token) {
+  const header = request.headers.authorization;
+  if (typeof header !== "string" || !header.startsWith("Bearer ")) return false;
+  const supplied = Buffer.from(header.slice(7), "utf8");
+  const expected = Buffer.from(token, "utf8");
+  return supplied.length === expected.length && timingSafeEqual(supplied, expected);
+}
+
+async function readJson(request, maxBodyBytes) {
+  const chunks = [];
+  let receivedBytes = 0;
+  let tooLarge = false;
+  for await (const chunk of request) {
+    receivedBytes += chunk.length;
+    if (receivedBytes > maxBodyBytes) {
+      tooLarge = true;
+      continue;
+    }
+    chunks.push(chunk);
+  }
+  if (tooLarge) {
+    const error = new Error("Request body is too large.");
+    error.statusCode = 413;
+    throw error;
+  }
   try {
-    await run(`http://127.0.0.1:${address.port}`);
-  } finally {
-    await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    const bytes = Buffer.concat(chunks, receivedBytes);
+    const body = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    return JSON.parse(body);
+  } catch {
+    const error = new Error("Request body must be valid UTF-8 JSON.");
+    error.statusCode = 400;
+    throw error;
   }
 }
 
-class MapAdapter {
-  constructor() { this.store = new Map(); }
-  async get(key) { return this.store.has(key) ? structuredClone(this.store.get(key)) : undefined; }
-  async set(key, value) { this.store.set(key, structuredClone(value)); }
-  async compareAndSet(key, expected, next) {
-    const exists = this.store.has(key);
-    if (expected === undefined ? exists : !exists ||
-        JSON.stringify(this.store.get(key)) !== JSON.stringify(expected)) return false;
-    this.store.set(key, structuredClone(next));
-    return true;
+/**
+ * Creates a Node.js HTTP request handler for the SDR registry.
+ *
+ * Public route: GET /sdr/public/values (only explicitly public keys; read-only).
+ * Routes below require Authorization: Bearer <token>:
+ * GET    /sdr/schema
+ * GET    /sdr/values
+ * GET    /sdr/values/:key
+ * PUT    /sdr/values/:key   with JSON body { "value": ... }
+ * DELETE /sdr/values/:key
+ *
+ * Mount behind HTTPS. Keep the token secret and use a distinct token per
+ * deployment. This handler intentionally does not enable browser CORS.
+ */
+export function createSdrHandler({ sdr, token, maxBodyBytes = DEFAULT_BODY_LIMIT }) {
+  if (!sdr || typeof sdr.getSchema !== "function" ||
+      typeof sdr.values !== "function" || typeof sdr.value !== "function" ||
+      typeof sdr.setValue !== "function" || typeof sdr.deleteOverride !== "function") {
+    throw new TypeError("sdr must be a registry returned by createSdr().");
   }
-  async delete(key) { this.store.delete(key); }
-  async compareAndDelete(key, expected) {
-    const exists = this.store.has(key);
-    if (expected === undefined ? exists : !exists ||
-        JSON.stringify(this.store.get(key)) !== JSON.stringify(expected)) return false;
-    this.store.delete(key);
-    return true;
+  if (typeof token !== "string" || token.length < 32) {
+    throw new TypeError("token must be a secret string of at least 32 characters.");
   }
-}
-
-async function request(base, route, { method = "GET", token = TOKEN, body } = {}) {
-  return fetch(base + route, {
-    method,
-    headers: {
-      ...(token ? { authorization: `Bearer ${token}` } : {}),
-      ...(body !== undefined ? { "content-type": "application/json" } : {})
-    },
-    body: body === undefined ? undefined : JSON.stringify(body)
-  });
-}
-
-test("rejects unauthenticated and incorrect bearer tokens", async () => {
-  await withServer(async (base) => {
-    assert.equal((await request(base, "/sdr/values", { token: null })).status, 401);
-    assert.equal((await request(base, "/sdr/values", { token: "incorrect-token" })).status, 401);
-  });
-});
-
-test("reads schema and current values", async () => {
-  await withServer(async (base) => {
-    const schema = await request(base, "/sdr/schema");
-    assert.equal(schema.status, 200);
-    assert.equal((await schema.json()).schema["site.title"].default, "Hello");
-    const values = await request(base, "/sdr/values");
-    assert.deepEqual((await values.json()).values, {
-      "site.title": "Hello",
-      "site.enabled": true,
-      "site.links": [],
-      "site.settings": { theme: "light" }
-    });
-  });
-});
-
-test("updates a registered value and resets it to default", async () => {
-  await withServer(async (base) => {
-    const update = await request(base, "/sdr/values/site.title", { method: "PUT", body: { value: "Updated" } });
-    assert.equal(update.status, 200);
-    assert.equal((await update.json()).value, "Updated");
-    const reset = await request(base, "/sdr/values/site.title", { method: "DELETE" });
-    assert.equal(reset.status, 200);
-    assert.equal((await reset.json()).value, "Hello");
-  });
-});
-
-test("conditional reset rejects stale stored values and restores defaults", async () => {
-  await withServer(async (base) => {
-    await request(base, "/sdr/values/site.title", { method: "PUT", body: { value: "Current" } });
-    const stale = await request(base, "/sdr/values/site.title", {
-      method: "DELETE", body: { expectedStoredValueExists: true, expectedStoredValue: "Older" }
-    });
-    assert.equal(stale.status, 409);
-    assert.equal((await stale.json()).code, "SDR_CONFLICT");
-    const current = await request(base, "/sdr/values/site.title", {
-      method: "DELETE", body: { expectedStoredValueExists: true, expectedStoredValue: "Current" }
-    });
-    assert.equal(current.status, 200);
-    assert.equal((await current.json()).value, "Hello");
-  });
-});
-
-test("rejects unknown keys and invalid values without writing", async () => {
-  await withServer(async (base) => {
-    assert.equal((await request(base, "/sdr/values/not-registered", { method: "PUT", body: { value: "x" } })).status, 404);
-    assert.equal((await request(base, "/sdr/values/site.enabled", { method: "PUT", body: { value: "yes" } })).status, 400);
-    const current = await request(base, "/sdr/values/site.enabled");
-    assert.equal((await current.json()).value, true);
-  });
-});
-
-test("validates request JSON and body size", async () => {
-  await withServer(async (base) => {
-    const missing = await request(base, "/sdr/values/site.title", { method: "PUT", body: { other: 1 } });
-    assert.equal(missing.status, 400);
-    const malformed = await fetch(base + "/sdr/values/site.title", {
-      method: "PUT",
-      headers: { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" },
-      body: "{bad"
-    });
-    assert.equal(malformed.status, 400);
-  });
-  await withServer(async (base) => {
-    const large = await request(base, "/sdr/values/site.title", { method: "PUT", body: { value: "x".repeat(200) } });
-    assert.equal(large.status, 413);
-  }, { maxBodyBytes: 32 });
-});
-
-test("rejects weak secrets and invalid body limits", () => {
-  const sdr = createSdr({ schema: { x: { type: "string", default: "x" } }, adapter: new MapAdapter() });
-  assert.throws(() => createSdrHandler({ sdr, token: "short" }), /at least 32/);
-  assert.throws(() => createSdrHandler({ sdr, token: TOKEN, maxBodyBytes: 0 }), /positive integer/);
-});
-
-
-test("public values route is read-only and excludes private keys without admin auth", async () => {
-  await withServer(async (base) => {
-    const response = await request(base, "/sdr/public/values", { token: null });
-    assert.equal(response.status, 200);
-    assert.deepEqual((await response.json()).values, { "site.title": "Hello" });
-    assert.equal(response.headers.get("cache-control"), "public, max-age=0, must-revalidate");
-    const write = await fetch(base + "/sdr/public/values", { method: "PUT" });
-    assert.equal(write.status, 405);
-  });
-});
-
-
-test("public SSE stream sends initial public snapshot and later public updates only", async () => {
-  await withServer(async (base) => {
-    const response = await fetch(base + "/sdr/public/events");
-    assert.equal(response.status, 200);
-    assert.match(response.headers.get("content-type"), /text\/event-stream/);
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder();
-    let received = "";
-    while (!received.includes('"site.title":"Hello"')) {
-      const chunk = await reader.read();
-      received += decoder.decode(chunk.value, { stream: true });
-    }
-    assert.ok(received.includes("event: update\ndata: "), "SSE event must contain separate event and data lines");
-    assert.ok(received.includes("\n\n"), "SSE events must end with a blank line");
-    assert.doesNotMatch(received, /site\.enabled|site\.settings/);
-    await request(base, "/sdr/values/site.title", { method: "PUT", body: { value: "Changed live" } });
-    while (!received.includes("Changed live")) {
-      const chunk = await reader.read();
-      received += decoder.decode(chunk.value, { stream: true });
-    }
-    assert.match(received, /Changed live/);
-    assert.ok(received.includes("\n\n"), "updated SSE event must end with a blank line");
-    await reader.cancel();
-  });
-});
-
-test("public SSE endpoint is read-only", async () => {
-  await withServer(async (base) => {
-    const response = await fetch(base + "/sdr/public/events", { method: "POST" });
-    assert.equal(response.status, 405);
-    assert.equal(response.headers.get("allow"), "GET");
-  });
-});
-
-
-test("exposes raw stored overrides with explicit existence metadata", async () => {
-  await withServer(async (base) => {
-    const before = await request(base, "/sdr/stored-values");
-    assert.deepEqual((await before.json()).values, {
-      "site.title": { exists: false },
-      "site.enabled": { exists: false },
-      "site.links": { exists: false },
-      "site.settings": { exists: false }
-    });
-    await request(base, "/sdr/values/site.title", { method: "PUT", body: { value: "Stored" } });
-    const after = await request(base, "/sdr/stored-values");
-    assert.deepEqual((await after.json()).values["site.title"], { exists: true, value: "Stored" });
-  });
-});
-
-test("conditional HTTP updates reject stale values with HTTP 409", async () => {
-  await withServer(async (base) => {
-    await request(base, "/sdr/values/site.title", { method: "PUT", body: { value: "First" } });
-    const stale = await request(base, "/sdr/values/site.title", {
-      method: "PUT",
-      body: { value: "Stale write", expectedStoredValueExists: true, expectedStoredValue: "Hello" }
-    });
-    assert.equal(stale.status, 409);
-    assert.equal((await stale.json()).code, "SDR_CONFLICT");
-    assert.equal((await (await request(base, "/sdr/values/site.title")).json()).value, "First");
-  });
-});
-
-
-async function withFileServer(run) {
-  const directory = await mkdtemp(path.join(tmpdir(), "sdr-http-file-"));
-  const sdr = createSdr({
-    schema: {
-      "site.title": { type: "string", default: "Hello", maxLength: 20, public: true }
-    },
-    adapter: createFileAdapter({ directory })
-  });
-  const server = createServer(createSdrHandler({ sdr, token: TOKEN }));
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const address = server.address();
-  try {
-    await run(`http://127.0.0.1:${address.port}`);
-  } finally {
-    await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
-    await rm(directory, { recursive: true, force: true });
+  if (!Number.isInteger(maxBodyBytes) || maxBodyBytes < 1) {
+    throw new TypeError("maxBodyBytes must be a positive integer.");
   }
-}
 
-test("file storage supports conditional HTTP save and reset through the real adapter", async () => {
-  await withFileServer(async (base) => {
-    const initial = await request(base, "/sdr/stored-values");
-    assert.deepEqual((await initial.json()).values["site.title"], { exists: false });
-
-    const save = await request(base, "/sdr/values/site.title", {
-      method: "PUT",
-      body: { value: "Saved", expectedStoredValueExists: false }
-    });
-    assert.equal(save.status, 200);
-    assert.equal((await save.json()).value, "Saved");
-
-    const staleSave = await request(base, "/sdr/values/site.title", {
-      method: "PUT",
-      body: { value: "Stale", expectedStoredValueExists: false }
-    });
-    assert.equal(staleSave.status, 409);
-
-    const reset = await request(base, "/sdr/values/site.title", {
-      method: "DELETE",
-      body: { expectedStoredValueExists: true, expectedStoredValue: "Saved" }
-    });
-    assert.equal(reset.status, 200);
-    assert.equal((await reset.json()).value, "Hello");
-
-    const stored = await request(base, "/sdr/stored-values");
-    assert.deepEqual((await stored.json()).values["site.title"], { exists: false });
-  });
-});
-
-test("file storage returns HTTP conflict when concurrent conditional saves race", async () => {
-  await withFileServer(async (base) => {
-    await request(base, "/sdr/values/site.title", { method: "PUT", body: { value: "Original" } });
-    const writes = await Promise.all([
-      request(base, "/sdr/values/site.title", {
-        method: "PUT",
-        body: { value: "Editor A", expectedStoredValueExists: true, expectedStoredValue: "Original" }
-      }),
-      request(base, "/sdr/values/site.title", {
-        method: "PUT",
-        body: { value: "Editor B", expectedStoredValueExists: true, expectedStoredValue: "Original" }
-      })
-    ]);
-    assert.deepEqual(writes.map((response) => response.status).sort(), [200, 409]);
-    const final = await request(base, "/sdr/values/site.title");
-    assert.ok(["Editor A", "Editor B"].includes((await final.json()).value));
-  });
-});
-
-
-test("public SSE waits for backpressure and preserves changes during the initial write", async () => {
-  let forcedBackpressure = false;
-  await withServer(async (base) => {
-    const response = await fetch(base + "/sdr/public/events");
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder();
-    let received = "";
-    const first = await reader.read();
-    received += decoder.decode(first.value, { stream: true });
-    assert.match(received, /event: update/);
-
-    const update = await request(base, "/sdr/values/site.title", {
-      method: "PUT", body: { value: "After backpressure" }
-    });
-    assert.equal(update.status, 200);
-
-    while (!received.includes("After backpressure")) {
-      const chunk = await reader.read();
-      assert.equal(chunk.done, false);
-      received += decoder.decode(chunk.value, { stream: true });
-    }
-    assert.match(received, /After backpressure/);
-    await reader.cancel();
-  }, {
-    configureResponse(response) {
-      const write = response.write.bind(response);
-      response.write = (chunk, ...args) => {
-        const result = write(chunk, ...args);
-        if (!forcedBackpressure && String(chunk).startsWith("event: update")) {
-          forcedBackpressure = true;
-          setTimeout(() => response.emit("drain"), 100);
-          return false;
+  return async function sdrHandler(request, response) {
+    let publicPath;
+    try { publicPath = new URL(request.url, "http://sdr.local").pathname; }
+    catch { return send(response, 400, { error: "Invalid request URL" }); }
+    if (publicPath === "/sdr/public/events") {
+      if (request.method !== "GET") {
+        response.setHeader("allow", "GET");
+        return send(response, 405, { error: "Method not allowed" });
+      }
+      response.writeHead(200, {
+        "content-type": "text/event-stream; charset=utf-8",
+        "cache-control": "no-cache, no-transform",
+        "connection": "keep-alive",
+        "x-content-type-options": "nosniff"
+      });
+      response.flushHeaders?.();
+      let closed = false;
+      let initialized = false;
+      let pendingChange = false;
+      let updateQueue = Promise.resolve();
+      let heartbeat;
+      let unsubscribe;
+      const cleanup = () => {
+        if (closed) return;
+        closed = true;
+        clearInterval(heartbeat);
+        try {
+          const result = unsubscribe?.();
+          if (result && typeof result.then === "function") result.catch(() => {});
+        } catch {
+          // Teardown must not throw from an HTTP close/error event handler.
         }
-        return result;
       };
+      const writeChunk = async (chunk) => {
+        if (closed || response.destroyed) return;
+        if (response.write(chunk)) return;
+        await new Promise((resolve, reject) => {
+          const finish = () => {
+            response.off("drain", onDrain);
+            response.off("close", onClose);
+            response.off("error", onError);
+          };
+          const onDrain = () => { finish(); resolve(); };
+          const onClose = () => { finish(); resolve(); };
+          const onError = (error) => { finish(); reject(error); };
+          response.once("drain", onDrain);
+          response.once("close", onClose);
+          response.once("error", onError);
+          if (response.destroyed) onClose();
+        });
+      };
+      const publish = async () => {
+        if (closed) return;
+        const values = await sdr.publicValues();
+        await writeChunk(`event: update\ndata: ${JSON.stringify({ values })}\n\n`);
+      };
+      try {
+        unsubscribe = sdr.subscribe(() => {
+          if (!initialized) {
+            pendingChange = true;
+            return;
+          }
+          updateQueue = updateQueue.then(publish).catch(() => {
+            cleanup();
+            if (!response.destroyed) response.end();
+          });
+        });
+      } catch {
+        response.end();
+        cleanup();
+        return;
+      }
+      heartbeat = setInterval(() => {
+        updateQueue = updateQueue.then(() => writeChunk(": keep-alive\n\n")).catch(() => {
+          cleanup();
+          if (!response.destroyed) response.end();
+        });
+      }, 25_000);
+      response.on("close", cleanup);
+      try {
+        await publish();
+        initialized = true;
+        if (pendingChange) updateQueue = updateQueue.then(publish).catch(() => { cleanup(); if (!response.destroyed) response.end(); });
+      } catch {
+        response.end();
+        cleanup();
+      }
+      return;
     }
-  });
-  assert.equal(forcedBackpressure, true);
-});
-
-test("public SSE ends cleanly when subscription setup throws", async () => {
-  const registry = createSdr({
-    schema: { "site.title": { type: "string", default: "Hello", public: true } },
-    adapter: new MapAdapter()
-  });
-  const sdr = new Proxy(registry, {
-    get(target, property, receiver) {
-      if (property === "subscribe") return () => { throw new Error("subscription unavailable"); };
-      return Reflect.get(target, property, receiver);
+    if (publicPath === "/sdr/public/values") {
+      if (request.method !== "GET") {
+        response.setHeader("allow", "GET");
+        return send(response, 405, { error: "Method not allowed" });
+      }
+      return send(response, 200, { values: await sdr.publicValues() }, {
+        "cache-control": "public, max-age=0, must-revalidate"
+      });
     }
-  });
-  await withServer(async (base) => {
-    const response = await fetch(base + "/sdr/public/events");
-    assert.equal(response.status, 200);
-    assert.equal(await response.text(), "");
-  }, { sdr });
-});
 
-test("public SSE releases its subscription when the client disconnects", async () => {
-  let resolveUnsubscribe;
-  const unsubscribed = new Promise((resolve) => { resolveUnsubscribe = resolve; });
-  const registry = createSdr({
-    schema: { "site.title": { type: "string", default: "Hello", public: true } },
-    adapter: new MapAdapter()
-  });
-  const sdr = {
-    ...registry,
-    subscribe() {
-      return () => resolveUnsubscribe();
+    if (!isAuthorized(request, token)) {
+      response.setHeader("www-authenticate", "Bearer");
+      return send(response, 401, { error: "Unauthorized" });
+    }
+
+    let pathname;
+    try {
+      pathname = new URL(request.url, "http://sdr.local").pathname;
+    } catch {
+      return send(response, 400, { error: "Invalid request URL" });
+    }
+
+    if (pathname === "/sdr/schema" && request.method === "GET") {
+      return send(response, 200, { schema: sdr.getSchema() });
+    }
+    if (pathname === "/sdr/values" && request.method === "GET") {
+      return send(response, 200, { values: await sdr.values() });
+    }
+    if (pathname === "/sdr/stored-values" && request.method === "GET") {
+      const stored = {};
+      for (const key of Object.keys(sdr.getSchema())) {
+        const value = await sdr.getStoredValue(key);
+        stored[key] = value === undefined ? { exists: false } : { exists: true, value };
+      }
+      return send(response, 200, { values: stored });
+    }
+
+    const match = pathname.match(/^\/sdr\/values\/([^/]+)$/);
+    if (!match) return send(response, 404, { error: "Not found" });
+
+    let key;
+    try {
+      key = decodeURIComponent(match[1]);
+    } catch {
+      return send(response, 400, { error: "Invalid key encoding" });
+    }
+
+    try {
+      if (request.method === "GET") {
+        return send(response, 200, { key, value: await sdr.value(key) });
+      }
+      if (request.method === "PUT") {
+        const body = await readJson(request, maxBodyBytes);
+        if (!body || typeof body !== "object" ||
+            Array.isArray(body) || !Object.hasOwn(body, "value")) {
+          return send(response, 400, { error: 'JSON body must contain a "value" property.' });
+        }
+        const conditional = Object.hasOwn(body, "expectedStoredValueExists");
+        if (conditional && typeof body.expectedStoredValueExists !== "boolean") {
+          return send(response, 400, { error: '"expectedStoredValueExists" must be a boolean.' });
+        }
+        if (conditional && body.expectedStoredValueExists && !Object.hasOwn(body, "expectedStoredValue")) {
+          return send(response, 400, { error: 'Conditional updates must include "expectedStoredValue" when it exists.' });
+        }
+        const value = conditional
+          ? await sdr.setValue(key, body.value, {
+              expectedStoredValue: body.expectedStoredValueExists ? body.expectedStoredValue : undefined
+            })
+          : await sdr.setValue(key, body.value);
+        return send(response, 200, { key, value });
+      }
+      if (request.method === "DELETE") {
+        const hasBody = Number(request.headers["content-length"] || 0) > 0 || Boolean(request.headers["transfer-encoding"]);
+        let options = {};
+        if (hasBody) {
+          const body = await readJson(request, maxBodyBytes);
+          if (!body || typeof body !== "object" || Array.isArray(body)) {
+            return send(response, 400, { error: "Reset body must be a JSON object." });
+          }
+          if (Object.hasOwn(body, "expectedStoredValueExists")) {
+            if (typeof body.expectedStoredValueExists !== "boolean") {
+              return send(response, 400, { error: '"expectedStoredValueExists" must be a boolean.' });
+            }
+            if (body.expectedStoredValueExists && !Object.hasOwn(body, "expectedStoredValue")) {
+              return send(response, 400, { error: '"expectedStoredValue" is required when it exists.' });
+            }
+            options.expectedStoredValue = body.expectedStoredValueExists ? body.expectedStoredValue : undefined;
+          }
+        }
+        const value = await sdr.deleteOverride(key, options);
+        return send(response, 200, { key, value, reset: true });
+      }
+      response.setHeader("allow", "GET, PUT, DELETE");
+      return send(response, 405, { error: "Method not allowed" });
+    } catch (error) {
+      if (error instanceof RangeError && error.message.startsWith("Unknown managed key:")) {
+        return send(response, 404, { error: error.message });
+      }
+      if (error.statusCode === 400) return send(response, 400, { error: error.message });
+      if (error.statusCode === 413) return send(response, 413, { error: error.message });
+      if (error.code === "SDR_CONFLICT") return send(response, 409, { error: error.message, code: error.code });
+      if (error.message?.includes("does not support atomic compareAndSet") ||
+          error.message?.includes("does not support atomic compareAndDelete")) {
+        return send(response, 501, { error: error.message, code: "SDR_CONCURRENCY_UNSUPPORTED" });
+      }
+      if (error instanceof TypeError || error instanceof RangeError) {
+        return send(response, 400, { error: error.message });
+      }
+      return send(response, 500, { error: "Internal SDR error" });
     }
   };
-  await withServer(async (base) => {
-    const response = await fetch(base + "/sdr/public/events");
-    const reader = response.body.getReader();
-    const first = await reader.read();
-    assert.equal(first.done, false);
-    await reader.cancel();
-    await unsubscribed;
-  }, { sdr });
-});
-
-
-test("public SSE contains synchronous and asynchronous unsubscribe failures", async () => {
-  for (const unsubscribe of [
-    () => { throw new Error("sync teardown failure"); },
-    () => Promise.reject(new Error("async teardown failure"))
-  ]) {
-    const registry = createSdr({
-      schema: { "site.title": { type: "string", default: "Hello", public: true } },
-      adapter: new MapAdapter()
-    });
-    const sdr = {
-      ...registry,
-      subscribe() { return unsubscribe; }
-    };
-    await withServer(async (base) => {
-      const response = await fetch(base + "/sdr/public/events");
-      const reader = response.body.getReader();
-      const first = await reader.read();
-      assert.equal(first.done, false);
-      await reader.cancel();
-      await new Promise((resolve) => setImmediate(resolve));
-    }, { sdr });
-  }
-});
-
-
-test("rejects malformed UTF-8 JSON without changing stored values", async () => {
-  await withServer(async (base) => {
-    const malformed = await fetch(base + "/sdr/values/site.title", {
-      method: "PUT",
-      headers: { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" },
-      body: Buffer.from([0x7b, 0x22, 0x76, 0x61, 0x6c, 0x75, 0x65, 0x22, 0x3a, 0x22, 0xc3, 0x28, 0x22, 0x7d])
-    });
-    assert.equal(malformed.status, 400);
-    assert.match((await malformed.json()).error, /valid UTF-8 JSON/i);
-    const current = await request(base, "/sdr/values/site.title");
-    assert.equal((await current.json()).value, "Hello");
-  });
-});
+}
