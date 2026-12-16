@@ -142,9 +142,10 @@ export function createSdrAdminHandler({
       try {
         key = decodeURIComponent(match[1]);
       } catch {
+        await discardRequestBody(request);
         return send(response, 400, { error: "Invalid key encoding" });
       }
-      if (!key || key.includes("/") || key.includes(String.fromCharCode(92))) {
+      if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(key)) {
         await discardRequestBody(request);
         return send(response, 400, { error: "Invalid key" });
       }

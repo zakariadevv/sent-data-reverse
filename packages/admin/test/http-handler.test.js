@@ -259,3 +259,25 @@ test("drains request bodies for unknown admin API routes", async () => {
     assert.equal(following.status, 200);
   });
 });
+
+
+test("enforces the core schema key format at the admin HTTP boundary", async () => {
+ const handler=createSdrAdminHandler({admin,authorize:async()=>true});
+ await withServer(handler,async(base)=>{
+  for(const key of ["bad%20key","%2Ehidden","a%2Fb","a%5Cb","x".repeat(129)]){
+   const response=await fetch(base+"/sdr/admin-api/values/"+key);
+   assert.equal(response.status,400,key);
+   assert.match((await response.json()).error,/Invalid key/);
+  }
+  assert.equal((await fetch(base+"/sdr/admin-api/values/site.title")).status,200);
+ });
+});
+
+test("drains malformed encoded-key request bodies before returning 400", async () => {
+ const handler=createSdrAdminHandler({admin,authorize:async()=>true});
+ await withServer(handler,async(base)=>{
+  const response=await fetch(base+"/sdr/admin-api/values/%E0%A4%A",{method:"PUT",headers:{"content-type":"application/json"},body:JSON.stringify({value:"ignored"})});
+  assert.equal(response.status,400);
+  assert.equal((await fetch(base+"/sdr/admin-api/values/site.title")).status,200);
+ });
+});
