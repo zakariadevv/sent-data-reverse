@@ -92,6 +92,8 @@ test("drains oversized JSON request bodies before returning 413", async () => {
 test("validates handler configuration", () => {
   assert.throws(() => createSdrAdminHandler({ admin, authorize: true }), /authorize/);
   assert.throws(() => createSdrAdminHandler({ admin, authorize() {}, basePath: "/bad/" }), /basePath/);
+  assert.throws(() => createSdrAdminHandler({ admin, authorize() {}, maxBodyBytes: Number.MAX_SAFE_INTEGER + 1 }), /maxBodyBytes/);
+  assert.throws(() => createSdrAdminHandler({ admin, authorize() {}, maxBodyBytes: 1.5 }), /maxBodyBytes/);
 });
 
 

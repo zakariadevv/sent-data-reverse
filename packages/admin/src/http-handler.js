@@ -78,7 +78,7 @@ export function createSdrAdminHandler({
   if (typeof basePath !== "string" || !basePath.startsWith("/") || basePath.endsWith("/") || basePath.includes("?") || basePath.includes("#")) {
     throw new TypeError("basePath must be an absolute pathname without a trailing slash.");
   }
-  if (!Number.isInteger(maxBodyBytes) || maxBodyBytes < 1) {
+  if (!Number.isSafeInteger(maxBodyBytes) || maxBodyBytes < 1) {
     throw new TypeError("maxBodyBytes must be a positive integer.");
   }
 
