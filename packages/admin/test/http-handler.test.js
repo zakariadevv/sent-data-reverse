@@ -224,3 +224,38 @@ test("drains bodies for unsupported per-key methods before returning 405", async
     assert.equal((await following.json()).value, values["site.title"]);
   });
 });
+
+
+test("drains bodies for unsupported collection methods before returning 405", async () => {
+  const handler = createSdrAdminHandler({ admin, authorize: async () => true });
+  await withServer(handler, async (base) => {
+    for (const path of ["/sdr/admin-api/values", "/sdr/admin-api/stored-values"]) {
+      const rejected = await fetch(base + path, { method: "POST", headers: { "content-type": "text/plain" }, body: "unsupported collection payload" });
+      assert.equal(rejected.status, 405);
+      assert.equal(rejected.headers.get("allow"), "GET");
+      const following = await fetch(base + "/sdr/admin-api/values/site.title");
+      assert.equal(following.status, 200);
+    }
+  });
+});
+
+test("rejects encoded path separators in admin value keys", async () => {
+  const handler = createSdrAdminHandler({ admin, authorize: async () => true });
+  await withServer(handler, async (base) => {
+    for (const encodedKey of ["site%2Ftitle", "site%5Ctitle"]) {
+      const response = await fetch(base + "/sdr/admin-api/values/" + encodedKey);
+      assert.equal(response.status, 400);
+      assert.match((await response.json()).error, /Invalid key/);
+    }
+  });
+});
+
+test("drains request bodies for unknown admin API routes", async () => {
+  const handler = createSdrAdminHandler({ admin, authorize: async () => true });
+  await withServer(handler, async (base) => {
+    const missing = await fetch(base + "/sdr/admin-api/not-a-route", { method: "POST", headers: { "content-type": "text/plain" }, body: "unhandled payload" });
+    assert.equal(missing.status, 404);
+    const following = await fetch(base + "/sdr/admin-api/values/site.title");
+    assert.equal(following.status, 200);
+  });
+});

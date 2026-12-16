@@ -22,7 +22,7 @@ async function readJson(request, limit) {
   const contentType = String(request.headers["content-type"] || "").split(";", 1)[0].trim().toLowerCase();
   if (contentType !== "application/json" && !/^application\/[a-z0-9.+-]+\+json$/.test(contentType)) {
     // Consume the request stream before replying so keep-alive connections remain reusable.
-    await discardRequestBody(request)
+    await discardRequestBody(request);
     const error = new Error("Content-Type must be application/json.");
     error.statusCode = 415;
     throw error;
@@ -117,6 +117,7 @@ export function createSdrAdminHandler({
       }
       if (route === "/values") {
         if (request.method !== "GET") {
+          await discardRequestBody(request);
           response.setHeader("allow", "GET");
           return send(response, 405, { error: "Method not allowed" });
         }
@@ -124,6 +125,7 @@ export function createSdrAdminHandler({
       }
       if (route === "/stored-values") {
         if (request.method !== "GET") {
+          await discardRequestBody(request);
           response.setHeader("allow", "GET");
           return send(response, 405, { error: "Method not allowed" });
         }
@@ -131,7 +133,10 @@ export function createSdrAdminHandler({
       }
 
       const match = route.match(/^\/values\/([^/]+)$/);
-      if (!match) return send(response, 404, { error: "Not found" });
+      if (!match) {
+        await discardRequestBody(request);
+        return send(response, 404, { error: "Not found" });
+      }
 
       let key;
       try {
@@ -139,7 +144,10 @@ export function createSdrAdminHandler({
       } catch {
         return send(response, 400, { error: "Invalid key encoding" });
       }
-      if (!key) return send(response, 400, { error: "Invalid key" });
+      if (!key || key.includes("/") || key.includes(String.fromCharCode(92))) {
+        await discardRequestBody(request);
+        return send(response, 400, { error: "Invalid key" });
+      }
 
       if (request.method === "GET") {
         return send(response, 200, { key, value: await admin.getValue(key) });
