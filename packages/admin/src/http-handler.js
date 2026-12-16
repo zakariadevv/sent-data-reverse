@@ -1,5 +1,11 @@
 const DEFAULT_BODY_LIMIT = 64 * 1024;
 
+async function discardRequestBody(request) {
+  for await (const _chunk of request) {
+    // Drain without buffering bodies that this route will not process.
+  }
+}
+
 function send(response, status, payload) {
   response.writeHead(status, {
     "content-type": "application/json; charset=utf-8",
@@ -16,9 +22,7 @@ async function readJson(request, limit) {
   const contentType = String(request.headers["content-type"] || "").split(";", 1)[0].trim().toLowerCase();
   if (contentType !== "application/json" && !/^application\/[a-z0-9.+-]+\+json$/.test(contentType)) {
     // Consume the request stream before replying so keep-alive connections remain reusable.
-    for await (const _chunk of request) {
-      // Deliberately discard bodies that cannot be parsed as JSON.
-    }
+    await discardRequestBody(request)
     const error = new Error("Content-Type must be application/json.");
     error.statusCode = 415;
     throw error;
@@ -105,6 +109,7 @@ export function createSdrAdminHandler({
     try {
       if (route === "/schema") {
         if (request.method !== "GET") {
+          await discardRequestBody(request);
           response.setHeader("allow", "GET");
           return send(response, 405, { error: "Method not allowed" });
         }
@@ -185,6 +190,7 @@ export function createSdrAdminHandler({
         }
         return send(response, 200, { key, value: await admin.resetValue(key, options), reset: true });
       }
+      await discardRequestBody(request);
       response.setHeader("allow", "GET, PUT, DELETE");
       return send(response, 405, { error: "Method not allowed" });
     } catch (error) {

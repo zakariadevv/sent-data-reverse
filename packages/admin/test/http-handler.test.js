@@ -205,3 +205,22 @@ test("returns 405 and an Allow header for unsupported collection methods", async
     assert.equal(unknown.status, 404);
   });
 });
+
+
+test("drains bodies for unsupported per-key methods before returning 405", async () => {
+  const handler = createSdrAdminHandler({ admin, authorize: async () => true });
+  await withServer(handler, async (base) => {
+    const unsupported = await fetch(base + "/sdr/admin-api/values/site.title", {
+      method: "POST",
+      headers: { "content-type": "text/plain" },
+      body: "this body is not accepted"
+    });
+    assert.equal(unsupported.status, 405);
+    assert.equal(unsupported.headers.get("allow"), "GET, PUT, DELETE");
+    assert.match((await unsupported.json()).error, /method not allowed/i);
+
+    const following = await fetch(base + "/sdr/admin-api/values/site.title");
+    assert.equal(following.status, 200);
+    assert.equal((await following.json()).value, values["site.title"]);
+  });
+});
