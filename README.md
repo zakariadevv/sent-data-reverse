@@ -8,7 +8,9 @@ Sent Data Reverse (SDR) is an open-source, file-oriented system that lets a webs
 
 ## Project status
 
-SDR is at the initial design and foundation stage. APIs, storage adapters, publishing integrations, and the admin interface will be added incrementally and tested as they are implemented. This README does not claim production readiness.
+SDR has a working implementation beyond the initial foundation stage. The repository currently includes a schema-driven core runtime, local file and shared-storage adapter contracts, authenticated HTTP APIs, a browser client SDK, a server-side admin SDK and bridge, a browser admin dashboard, optional Redis storage and Pub/Sub packages, and an integrated e-commerce starter with product, media, backup, and session-security workflows.
+
+The project is still evolving and is **not a blanket production-readiness guarantee**. Before deploying, review the security and hosting boundaries documented below, connect the host application's real identity/authorization and CSRF controls, configure durable backups, and validate the chosen storage and publishing strategy in the target environment. Deployment-specific publishing adapters for immutable/serverless platforms remain environment-dependent; changing stored SDR data does not itself modify source code or trigger a deployment.
 
 ## Design principles
 
@@ -34,16 +36,18 @@ The exact publishing behavior depends on the host and adapter. A change to store
 
 ```text
 sent-data-reverse/
-├── docs/
-│   ├── VISION.md
-│   └── ARCHITECTURE.md
+├── docs/                         # Product vision and architecture
 ├── packages/
-│   ├── client/\n│   │   ├── src/index.js\n│   │   └── test/\n│   └── core/
-│       ├── src/
-│       │   ├── index.js
-│       │   └── file-adapter.js
-│       └── test/
-├── .gitignore
+│   ├── core/                     # Schema registry, file/shared adapters, HTTP API
+│   ├── client/                   # Public browser bindings and live updates
+│   ├── admin/                    # Server-side SDK and authenticated bridge
+│   ├── admin-ui/                 # Schema-driven browser dashboard
+│   ├── redis-storage/            # Optional Redis-backed storage
+│   └── redis-transport/          # Optional Redis Pub/Sub transport
+├── examples/
+│   └── ecommerce-starter/        # Integrated storefront, admin, media and backup demo
+├── .github/workflows/            # CI checks and tests
+├── package.json                  # npm workspaces and root scripts
 ├── LICENSE
 └── README.md
 ```
@@ -96,17 +100,16 @@ This helper is provider-neutral and does not bundle a broker or database. It doe
 
 ## Development approach
 
-We will build in small milestones:
+The current implementation already covers the core runtime, local file persistence, shared adapter contracts, authenticated management endpoints, browser bindings, the server-side admin bridge, the admin dashboard, optional Redis adapters, and an integrated e-commerce starter. These components are covered by the repository's automated checks and tests.
 
-1. Define the product contract and threat model.
-2. Define the core schema and adapter contracts.
-3. Implement and test the core runtime.
-4. Add durable storage adapters.
-5. Add a protected management API.
-6. Build the admin panel.
-7. Add deployment-specific publishing adapters and integration guides.
+The main remaining work is to strengthen the release and deployment story:
 
-Each milestone must document its limitations and include tests before being treated as complete.
+1. Add and validate deployment-specific publishing adapters where a host requires Git-backed or remote persistence.
+2. Exercise supported adapters against real target environments, including failure, reconnect, backup, and restore scenarios.
+3. Improve integration guides and operational documentation for hosting, secrets, identity, authorization, CSRF, observability, and recovery.
+4. Define release/versioning guarantees and publish a stable package/release workflow.
+
+Treat each deployment integration as a separate capability with explicit guarantees; do not assume local filesystem semantics, durable messaging, or automatic source-code deployment on every host.
 
 ## License
 
