@@ -820,5 +820,7 @@ test("readiness probe reports unavailable image storage without exposing interna
   const ready = await fetch(`${base}/health/ready`);
   assert.equal(ready.status, 503);
   assert.deepEqual(await ready.json(), { status: "not_ready" });
-  assert.equal((await ready.text()).includes(dataDirectory), false);
+  const readyBody = await ready.text();
+  assert.deepEqual(JSON.parse(readyBody), { status: "not_ready" });
+  assert.equal(readyBody.includes(dataDirectory), false);
 });
