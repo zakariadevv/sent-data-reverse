@@ -79,3 +79,5 @@ This is an integration starter, not a complete checkout, payment, inventory, or 
 ## Graceful shutdown
 
 The starter handles `SIGTERM` and `SIGINT` by stopping the HTTP listener, closing idle keep-alive connections, and allowing active requests to finish. After 10 seconds, remaining server connections are closed so container and process supervisors can complete shutdown. Deployments should still configure a termination grace period longer than the application's expected in-flight request duration.
+
+The graceful shutdown handlers are covered for both `SIGTERM` and `SIGINT` by the starter integration tests.

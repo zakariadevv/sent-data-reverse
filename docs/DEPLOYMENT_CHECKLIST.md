@@ -73,3 +73,10 @@ This checklist is intended for developers integrating SDR into an existing websi
 Do not mark an environment production-ready until the applicable items above are verified and the owner of each operational responsibility is known. Record the tested host, adapter, configuration version, backup date, and restore-test result alongside the deployment record.
 
 A completed checklist is evidence of a reviewed deployment configuration, not a guarantee that failures or security incidents are impossible.
+
+
+## Process termination
+
+- Configure the process manager or container to send `SIGTERM` (or `SIGINT` for an interactive stop) and allow the starter's graceful shutdown handler to run.
+- Set the platform termination grace period to exceed the application's expected in-flight request duration; the starter force-closes remaining HTTP connections after 10 seconds.
+- Verify that deployments stop routing new traffic before termination and that long-running requests have an explicit timeout compatible with the platform grace period.

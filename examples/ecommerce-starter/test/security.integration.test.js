@@ -848,3 +848,20 @@ test("starter handles SIGTERM with a clean graceful shutdown", async t => {
   assert.equal(result.code, 0);
   assert.equal(result.signal, null);
 });
+
+
+test("starter handles SIGINT with a clean graceful shutdown", async t => {
+  const { child } = await startStarter(t);
+  const exited = new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("starter did not exit after SIGINT")), 3000);
+    child.once("exit", (code, signal) => {
+      clearTimeout(timer);
+      resolve({ code, signal });
+    });
+  });
+
+  child.kill("SIGINT");
+  const result = await exited;
+  assert.equal(result.code, 0);
+  assert.equal(result.signal, null);
+});
