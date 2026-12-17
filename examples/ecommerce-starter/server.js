@@ -227,10 +227,14 @@ const server = createServer(async (request, response) => {
     const url = new URL(request.url, `http://localhost:${port}`);
     const pathname = url.pathname;
     attachSession(request, response);
-    if (pathname === "/health/live" && request.method === "GET") {
-      return sendJson(response, 200, { status: "ok" });
-    }
-    if (pathname === "/health/ready" && request.method === "GET") {
+    if (pathname === "/health/live" || pathname === "/health/ready") {
+      if (request.method !== "GET") {
+        response.setHeader("allow", "GET");
+        return sendJson(response, 405, { error: "Method not allowed." });
+      }
+      if (pathname === "/health/live") {
+        return sendJson(response, 200, { status: "ok" });
+      }
       try {
         await Promise.all([
           sdr.value("store.name"),

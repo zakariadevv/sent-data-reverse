@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -34,7 +34,8 @@ async function startStarter(t, options = {}) {
       ...(options.loginWindowMs ? { SDR_LOGIN_WINDOW_MS: String(options.loginWindowMs) } : {}),
       ...(options.imageMaxBytes ? { SDR_IMAGE_MAX_BYTES: String(options.imageMaxBytes) } : {}),
       ...(options.imageMaxCount ? { SDR_IMAGE_MAX_COUNT: String(options.imageMaxCount) } : {}),
-      ...(options.imageMaxTotalBytes ? { SDR_IMAGE_MAX_TOTAL_BYTES: String(options.imageMaxTotalBytes) } : {})
+      ...(options.imageMaxTotalBytes ? { SDR_IMAGE_MAX_TOTAL_BYTES: String(options.imageMaxTotalBytes) } : {}),
+      ...(options.imageDirectory ? { SDR_IMAGE_DIR: options.imageDirectory } : {})
     },
     stdio: ["ignore", "pipe", "pipe"]
   });
@@ -74,6 +75,12 @@ test("e-commerce starter protects admin routes, writes, and logout with session 
   const ready = await fetch(`${base}/health/ready`);
   assert.equal(ready.status, 200);
   assert.deepEqual(await ready.json(), { status: "ready" });
+
+  for (const path of ["/health/live", "/health/ready"]) {
+    const wrongMethod = await fetch(`${base}${path}`, { method: "POST" });
+    assert.equal(wrongMethod.status, 405);
+    assert.equal(wrongMethod.headers.get("allow"), "GET");
+  }
 
   const security = await fetch(`${base}/admin/login`);
   assert.equal(security.status, 200);
@@ -797,4 +804,21 @@ test("admin can export and restore a validated store backup with session and CSR
   assert.match((await invalidUtf8.json()).error, /valid UTF-8 JSON/i);
   const unchangedAfterInvalidUtf8 = await fetch(`${base}/sdr/public/values`);
   assert.equal((await unchangedAfterInvalidUtf8.json()).values["store.name"], "Atlas Market");
+});
+
+test("readiness probe reports unavailable image storage without exposing internals", async t => {
+  const dataDirectory = await mkdtemp(join(tmpdir(), "sdr-starter-health-"));
+  const blocker = join(dataDirectory, "not-a-directory");
+  await writeFile(blocker, "file");
+  t.after(() => rm(dataDirectory, { recursive: true, force: true }));
+  const { base } = await startStarter(t, { imageDirectory: join(blocker, "images") });
+
+  const live = await fetch(`${base}/health/live`);
+  assert.equal(live.status, 200);
+  assert.deepEqual(await live.json(), { status: "ok" });
+
+  const ready = await fetch(`${base}/health/ready`);
+  assert.equal(ready.status, 503);
+  assert.deepEqual(await ready.json(), { status: "not_ready" });
+  assert.equal((await ready.text()).includes(dataDirectory), false);
 });
