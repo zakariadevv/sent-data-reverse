@@ -68,6 +68,13 @@ async function startStarter(t, options = {}) {
 test("e-commerce starter protects admin routes, writes, and logout with session and CSRF checks", async t => {
   const { base, password } = await startStarter(t);
 
+  const live = await fetch(`${base}/health/live`);
+  assert.equal(live.status, 200);
+  assert.deepEqual(await live.json(), { status: "ok" });
+  const ready = await fetch(`${base}/health/ready`);
+  assert.equal(ready.status, 200);
+  assert.deepEqual(await ready.json(), { status: "ready" });
+
   const security = await fetch(`${base}/admin/login`);
   assert.equal(security.status, 200);
   assert.equal(security.headers.get("x-frame-options"), "DENY");

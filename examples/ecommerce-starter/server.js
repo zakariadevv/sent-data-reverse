@@ -227,6 +227,20 @@ const server = createServer(async (request, response) => {
     const url = new URL(request.url, `http://localhost:${port}`);
     const pathname = url.pathname;
     attachSession(request, response);
+    if (pathname === "/health/live" && request.method === "GET") {
+      return sendJson(response, 200, { status: "ok" });
+    }
+    if (pathname === "/health/ready" && request.method === "GET") {
+      try {
+        await Promise.all([
+          sdr.value("store.name"),
+          imageStorage.usage()
+        ]);
+        return sendJson(response, 200, { status: "ready" });
+      } catch {
+        return sendJson(response, 503, { status: "not_ready" });
+      }
+    }
 
     if (pathname === "/sdr/images" && request.method === "POST") {
       if (request.session?.user?.canManageStore !== true) return sendJson(response, 401, { error: "Unauthorized" });

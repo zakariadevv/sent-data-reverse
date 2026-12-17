@@ -2,6 +2,13 @@
 
 This checklist is intended for developers integrating SDR into an existing website. Work through it for each environment (development, staging, and production). A green CI run verifies the repository's automated checks in CI; it does not certify your hosting provider, account configuration, network, or operational procedures.
 
+## Health checks and traffic routing
+
+- Configure the host's liveness probe to call `GET /health/live`; it confirms the process can answer HTTP requests.
+- Configure readiness to call `GET /health/ready`; the e-commerce starter checks the SDR value store and image-storage directory and returns HTTP 503 when either check fails.
+- Do not treat a successful starter probe as proof that external Redis, a remote database, backups, or a publishing provider is healthy. Add provider-specific checks for every external dependency your deployment uses.
+- Keep health responses public but minimal; never include secrets, filesystem paths, tokens, or internal exception messages.
+
 ## 1. Choose the correct persistence model
 
 - [ ] Identify whether the application runs on a persistent server filesystem, ephemeral container filesystem, or immutable/serverless runtime.
