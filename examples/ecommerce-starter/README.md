@@ -9,7 +9,7 @@ The starter exposes two unauthenticated, non-sensitive probes for hosting platfo
 - `GET /health/live` returns `200 { "status": "ok" }` when the Node.js process can serve requests.
 - `GET /health/ready` checks that the SDR value store and image-storage directory are accessible. It returns `200 { "status": "ready" }` when both checks pass, or `503 { "status": "not_ready" }` when a dependency check fails.
 
-Use liveness to detect a stuck or stopped process and readiness to keep an instance out of traffic while its local storage is unavailable. These probes do not verify external databases, Redis, backups, or a deployment provider; configure provider-specific checks for those dependencies.
+Use liveness to detect a stuck or stopped process and readiness to keep an instance out of traffic while its local storage is unavailable. Both endpoints accept only GET, return minimal JSON, and send `Cache-Control: no-store` so intermediaries do not reuse stale health state. They do not verify external databases, Redis, backups, or a deployment provider; configure provider-specific checks for those dependencies.
 
 ## Run locally
 

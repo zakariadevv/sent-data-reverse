@@ -8,6 +8,7 @@ This checklist is intended for developers integrating SDR into an existing websi
 - Configure readiness to call `GET /health/ready`; the e-commerce starter checks the SDR value store and image-storage directory and returns HTTP 503 when either check fails.
 - Do not treat a successful starter probe as proof that external Redis, a remote database, backups, or a publishing provider is healthy. Add provider-specific checks for every external dependency your deployment uses.
 - Keep health responses public but minimal; never include secrets, filesystem paths, tokens, or internal exception messages.
+- Require health responses to use `Cache-Control: no-store` so a proxy or browser cannot reuse stale readiness state.
 
 ## 1. Choose the correct persistence model
 

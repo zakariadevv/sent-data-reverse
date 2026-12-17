@@ -71,15 +71,21 @@ test("e-commerce starter protects admin routes, writes, and logout with session 
 
   const live = await fetch(`${base}/health/live`);
   assert.equal(live.status, 200);
+  assert.equal(live.headers.get("cache-control"), "no-store");
+  assert.equal(live.headers.get("x-content-type-options"), "nosniff");
+  assert.match(live.headers.get("content-type") || "", /^application\\/json(?:;|$)/);
   assert.deepEqual(await live.json(), { status: "ok" });
   const ready = await fetch(`${base}/health/ready`);
   assert.equal(ready.status, 200);
+  assert.equal(ready.headers.get("cache-control"), "no-store");
+  assert.equal(ready.headers.get("x-content-type-options"), "nosniff");
   assert.deepEqual(await ready.json(), { status: "ready" });
 
   for (const path of ["/health/live", "/health/ready"]) {
     const wrongMethod = await fetch(`${base}${path}`, { method: "POST" });
     assert.equal(wrongMethod.status, 405);
     assert.equal(wrongMethod.headers.get("allow"), "GET");
+    assert.equal(wrongMethod.headers.get("cache-control"), "no-store");
   }
 
   const security = await fetch(`${base}/admin/login`);
@@ -819,6 +825,8 @@ test("readiness probe reports unavailable image storage without exposing interna
 
   const ready = await fetch(`${base}/health/ready`);
   assert.equal(ready.status, 503);
+  assert.equal(ready.headers.get("cache-control"), "no-store");
+  assert.equal(ready.headers.get("x-content-type-options"), "nosniff");
   const readyBody = await ready.text();
   assert.deepEqual(JSON.parse(readyBody), { status: "not_ready" });
   assert.equal(readyBody.includes(dataDirectory), false);
