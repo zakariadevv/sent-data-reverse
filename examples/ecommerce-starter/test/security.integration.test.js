@@ -73,7 +73,7 @@ test("e-commerce starter protects admin routes, writes, and logout with session 
   assert.equal(live.status, 200);
   assert.equal(live.headers.get("cache-control"), "no-store");
   assert.equal(live.headers.get("x-content-type-options"), "nosniff");
-  assert.match(live.headers.get("content-type") || "", /^application\\/json(?:;|$)/);
+  assert.equal((live.headers.get("content-type") || "").split(";", 1)[0].trim().toLowerCase(), "application/json");
   assert.deepEqual(await live.json(), { status: "ok" });
   const ready = await fetch(`${base}/health/ready`);
   assert.equal(ready.status, 200);
