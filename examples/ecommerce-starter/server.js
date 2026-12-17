@@ -503,6 +503,27 @@ const server = createServer(async (request, response) => {
   }
 });
 
+let shutdownStarted = false;
+function shutdown(signal) {
+  if (shutdownStarted) return;
+  shutdownStarted = true;
+  console.log(`Received ${signal}; stopping SDR starter gracefully.`);
+  const forceCloseTimer = setTimeout(() => {
+    server.closeAllConnections?.();
+  }, 10_000);
+  forceCloseTimer.unref();
+  server.close(error => {
+    clearTimeout(forceCloseTimer);
+    if (error) {
+      console.error("SDR starter shutdown failed:", error);
+      process.exitCode = 1;
+    }
+  });
+  server.closeIdleConnections?.();
+}
+process.once("SIGTERM", () => shutdown("SIGTERM"));
+process.once("SIGINT", () => shutdown("SIGINT"));
+
 server.listen(port, () => {
   console.log(`SDR e-commerce starter listening on http://localhost:${port}`);
   console.log(`Private SDR data directory: ${dataDirectory}`);

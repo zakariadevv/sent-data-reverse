@@ -63,7 +63,7 @@ async function startStarter(t, options = {}) {
     await new Promise(resolve => setTimeout(resolve, 100));
   }
   assert.equal(ready, true, `starter did not become ready. Output: ${output}`);
-  return { base, password };
+  return { base, password, child };
 }
 
 test("e-commerce starter protects admin routes, writes, and logout with session and CSRF checks", async t => {
@@ -830,4 +830,21 @@ test("readiness probe reports unavailable image storage without exposing interna
   const readyBody = await ready.text();
   assert.deepEqual(JSON.parse(readyBody), { status: "not_ready" });
   assert.equal(readyBody.includes(dataDirectory), false);
+});
+
+
+test("starter handles SIGTERM with a clean graceful shutdown", async t => {
+  const { child } = await startStarter(t);
+  const exited = new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("starter did not exit after SIGTERM")), 3000);
+    child.once("exit", (code, signal) => {
+      clearTimeout(timer);
+      resolve({ code, signal });
+    });
+  });
+
+  child.kill("SIGTERM");
+  const result = await exited;
+  assert.equal(result.code, 0);
+  assert.equal(result.signal, null);
 });

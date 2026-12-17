@@ -74,3 +74,8 @@ This local demonstration is intentionally small. Before production use:
 For Vercel, Cloudflare, and other immutable/serverless deployments, use a durable external storage adapter or Git-backed publishing adapter; SDR does not directly rewrite deployed static files. Product image URLs must point to an HTTPS image host that permits browser delivery.
 
 This is an integration starter, not a complete checkout, payment, inventory, or production authentication product.
+
+
+## Graceful shutdown
+
+The starter handles `SIGTERM` and `SIGINT` by stopping the HTTP listener, closing idle keep-alive connections, and allowing active requests to finish. After 10 seconds, remaining server connections are closed so container and process supervisors can complete shutdown. Deployments should still configure a termination grace period longer than the application's expected in-flight request duration.
