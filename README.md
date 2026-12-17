@@ -22,6 +22,10 @@ The project is still evolving and is **not a blanket production-readiness guaran
 - **Deployment-aware:** immutable/serverless hosts require a suitable remote or Git-backed publishing adapter; SDR will not pretend their local files are writable.
 - **Open source:** MIT licensed.
 
+## Deployment readiness
+
+Before exposing an SDR integration to real users, follow the [deployment checklist](docs/DEPLOYMENT_CHECKLIST.md). It covers the host's storage model, secrets and HTTPS, application-owned authentication and CSRF, media persistence, Redis delivery limits, backups, restore drills, and operational monitoring. A successful local demo or CI run does not validate the configuration of a particular hosting provider.
+
 ## Intended workflow
 
 1. A developer integrates SDR into an existing website.

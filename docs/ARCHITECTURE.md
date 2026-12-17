@@ -56,6 +56,10 @@ Persisted values are overrides. If no override exists, the core returns the regi
 - CORS is an additional browser policy, not authentication.
 - Production deployments need documented rate limiting, auditability, secret rotation, and operational backup practices.
 
+## Deployment verification
+
+Deployment readiness is environment-specific. Use [the deployment checklist](DEPLOYMENT_CHECKLIST.md) when integrating SDR into a host. In particular, verify persistence for both managed values and uploaded media, ensure the host's identity layer authorizes every management request, and test recovery from a backup. CI validates repository behavior in its configured environment; it cannot prove that a target host has persistent disks, correct proxy/TLS settings, durable Redis configuration, or working external credentials.
+
 ## Consistency
 
 An adapter must state whether it supports atomic single-key writes, cross-process notifications, transactions, and durable persistence. The core must not imply guarantees that the adapter does not provide.
