@@ -206,7 +206,10 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
         [products[index], products[index + 1]] = [products[index + 1], products[index]];
         render();
       });
-      const remove = element(document, "button", { type: "button" }, "Remove product");
+      const remove = element(document, "button", {
+        type: "button",
+        "aria-label": `Remove ${product.name || `product ${index + 1}`}`
+      }, "Remove product");
       remove.addEventListener("click", () => {
         products.splice(index, 1);
         render();
@@ -234,10 +237,13 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
         moveDown.setAttribute("aria-label", `Move ${name} down`);
         fileInput.setAttribute("aria-label", `Choose image file for ${name}`);
         clearImage.setAttribute("aria-label", `Remove image from ${name}`);
+        remove.setAttribute("aria-label", `Remove ${name}`);
+        upload.setAttribute("aria-label", `Upload image for ${name}`);
+        browse.setAttribute("aria-label", `Choose existing image for ${name}`);
       }
-      updateAccessibleProductLabels();
       const upload = element(document, "button", { type: "button" }, "Upload image");
       const browse = element(document, "button", { type: "button" }, "Choose existing image");
+      updateAccessibleProductLabels();
       const uploadStatus = element(document, "small", {
         className: "sdr-product-upload-status",
         role: "status",

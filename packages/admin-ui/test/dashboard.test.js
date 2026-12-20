@@ -401,6 +401,12 @@ test("edits product catalog with structured fields instead of JSON", async () =>
   assert.equal(productFileInput.attributes["aria-label"], "Choose image file for Travel mug");
   assert.equal(removeImage.attributes["aria-label"], "Remove image from Travel mug");
   assert.equal(moveUp.attributes["aria-label"], "Move Travel mug up");
+  const removeProduct = walk(root, node => node.tagName === "button" && node.textContent === "Remove product")[0];
+  const uploadProductImage = walk(root, node => node.tagName === "button" && node.textContent === "Upload image")[0];
+  const browseProductImages = walk(root, node => node.tagName === "button" && node.textContent === "Choose existing image")[0];
+  assert.equal(removeProduct.attributes["aria-label"], "Remove Travel mug");
+  assert.equal(uploadProductImage.attributes["aria-label"], "Upload image for Travel mug");
+  assert.equal(browseProductImages.attributes["aria-label"], "Choose existing image for Travel mug");
   const summary = walk(root, (node) => node.className === "sdr-product-image-summary")[0];
   assert.equal(summary.textContent, "1 missing image(s); 0 invalid image URL(s).");
   productInputs[4].value = "https://cdn.example.com/mug.jpg";
@@ -411,6 +417,10 @@ test("edits product catalog with structured fields instead of JSON", async () =>
   productInputs[4].listeners.input();
   assert.equal(imageStatus.textContent, "Missing product image.");
   productInputs[1].value = "Updated mug";
+  productInputs[1].listeners.input();
+  assert.equal(removeProduct.attributes["aria-label"], "Remove Updated mug");
+  assert.equal(uploadProductImage.attributes["aria-label"], "Upload image for Updated mug");
+  assert.equal(browseProductImages.attributes["aria-label"], "Choose existing image for Updated mug");
   productInputs[3].value = "15.5";
   productInputs[4].value = "https://cdn.example.com/mug.jpg";
   const buttons = walk(root, (node) => node.tagName === "button");
