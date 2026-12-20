@@ -776,13 +776,13 @@ test("associates schema field descriptions with their controls for assistive tec
   await dashboard.ready;
 
   const title = walk(root, node => node.tagName === "input" && node.name === "site.title")[0];
-  const titleHelp = walk(root, node => node.id === "sdr-admin-help-0")[0];
+  const titleHelp = walk(root, node => node.attributes.id === "sdr-admin-help-0")[0];
   assert.ok(titleHelp);
   assert.equal(titleHelp.textContent, "Shown in the browser tab and page header.");
   assert.equal(title.attributes["aria-describedby"], "sdr-admin-help-0");
 
   const json = walk(root, node => node.tagName === "textarea" && node.name === "site.layout")[0];
-  const jsonHelp = walk(root, node => node.id === "sdr-admin-help-1")[0];
+  const jsonHelp = walk(root, node => node.attributes.id === "sdr-admin-help-1")[0];
   assert.ok(jsonHelp);
   assert.equal(json.attributes["aria-describedby"], "sdr-admin-help-1");
   dashboard.destroy();
