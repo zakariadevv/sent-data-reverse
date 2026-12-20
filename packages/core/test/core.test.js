@@ -306,3 +306,45 @@ test("accepts valid string maxLength and custom validator configuration", async 
   await sdr.setValue("site.label", "Running");
   await assert.rejects(sdr.setValue("site.label", "Stopped"), /must start with R/);
 });
+
+
+test("validates schema editor metadata before exposing it to admin clients", () => {
+  const sdr = createSdr({
+    schema: {
+      "content.description": {
+        type: "string",
+        editor: "textarea",
+        rows: 8,
+        maxLength: 500,
+        default: "Description"
+      },
+      "catalog.items": {
+        type: "array",
+        editor: "products",
+        default: []
+      }
+    },
+    adapter: memoryAdapter()
+  });
+  assert.equal(sdr.getSchema()["content.description"].editor, "textarea");
+  assert.equal(sdr.getSchema()["content.description"].rows, 8);
+  assert.equal(sdr.getSchema()["catalog.items"].editor, "products");
+});
+
+test("rejects unsupported editor and textarea row metadata", () => {
+  const invalid = [
+    { type: "string", editor: "products", default: "Text" },
+    { type: "array", editor: "textarea", default: [] },
+    { type: "string", editor: "unknown", default: "Text" },
+    { type: "string", rows: 4, default: "Text" },
+    { type: "string", editor: "textarea", rows: 1, default: "Text" },
+    { type: "string", editor: "textarea", rows: 21, default: "Text" },
+    { type: "string", editor: "textarea", rows: 2.5, default: "Text" }
+  ];
+  for (const definition of invalid) {
+    assert.throws(
+      () => createSdr({ schema: { "content.value": definition }, adapter: memoryAdapter() }),
+      /editor|rows/
+    );
+  }
+});

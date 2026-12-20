@@ -43,6 +43,18 @@ function validateDefinition(key, definition) {
   if (definition.validate !== undefined && typeof definition.validate !== "function") {
     throw new TypeError(`validate for "${key}" must be a function.`);
   }
+  if (definition.editor !== undefined) {
+    const supported = definition.editor === "textarea" && definition.type === "string" ||
+      definition.editor === "products" && definition.type === "array";
+    if (!supported) {
+      throw new TypeError(`editor for "${key}" is not supported for type "${definition.type}".`);
+    }
+  }
+  if (definition.rows !== undefined &&
+      (definition.editor !== "textarea" || !Number.isInteger(definition.rows) ||
+       definition.rows < 2 || definition.rows > 20)) {
+    throw new TypeError(`rows for "${key}" requires the textarea editor and must be an integer from 2 to 20.`);
+  }
 }
 
 function isPlainJsonObject(value, root = true, ancestors = new WeakSet(), depth = 0) {
