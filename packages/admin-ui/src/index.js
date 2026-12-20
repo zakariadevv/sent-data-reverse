@@ -477,6 +477,7 @@ export function mountSdrAdminUI({
       const fieldKey = element(document, "small", { className: "sdr-admin-key" }, key);
       const typeHint = element(document, "small", { className: "sdr-admin-type" }, definition.type);
       const current = values[key];
+      const fieldIndex = controls.size;
       let control;
 
       if (definition.type === "select") {
@@ -678,7 +679,15 @@ export function mountSdrAdminUI({
       actions.append(save, reset);
       section.append(label, fieldKey, typeHint);
       if (typeof definition.description === "string" && definition.description.length > 0) {
-        section.append(element(document, "p", { className: "sdr-admin-help" }, definition.description));
+        const helpId = "sdr-admin-help-" + fieldIndex;
+        section.append(element(document, "p", {
+          id: helpId,
+          className: "sdr-admin-help"
+        }, definition.description));
+        if (control && typeof control.setAttribute === "function") {
+          const existing = control.getAttribute("aria-describedby");
+          control.setAttribute("aria-describedby", [existing, helpId].filter(Boolean).join(" "));
+        }
       }
       section.append(actions);
       group.append(section);

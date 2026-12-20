@@ -757,3 +757,33 @@ test("validates and formats object and array JSON fields in the admin dashboard"
   assert.equal(statuses[1].attributes["data-state"], "error");
   dashboard.destroy();
 });
+
+
+test("associates schema field descriptions with their controls for assistive technology", async () => {
+  const root = fakeRoot();
+  const fetchImpl = async (url) => {
+    const payload = url.endsWith('/schema')
+      ? { schema: {
+          "site.title": { type: "string", label: "Site title", description: "Shown in the browser tab and page header.", default: "Example" },
+          "site.layout": { type: "object", description: "Provide the layout settings as a JSON object.", default: { columns: 2 } }
+        } }
+      : url.endsWith('/stored-values')
+        ? { values: {} }
+        : { values: { "site.title": "Example", "site.layout": { columns: 2 } } };
+    return { ok: true, status: 200, json: async () => payload };
+  };
+  const dashboard = mountSdrAdminUI({ root, fetchImpl });
+  await dashboard.ready;
+
+  const title = walk(root, node => node.tagName === "input" && node.name === "site.title")[0];
+  const titleHelp = walk(root, node => node.id === "sdr-admin-help-0")[0];
+  assert.ok(titleHelp);
+  assert.equal(titleHelp.textContent, "Shown in the browser tab and page header.");
+  assert.equal(title.attributes["aria-describedby"], "sdr-admin-help-0");
+
+  const json = walk(root, node => node.tagName === "textarea" && node.name === "site.layout")[0];
+  const jsonHelp = walk(root, node => node.id === "sdr-admin-help-1")[0];
+  assert.ok(jsonHelp);
+  assert.equal(json.attributes["aria-describedby"], "sdr-admin-help-1");
+  dashboard.destroy();
+});
