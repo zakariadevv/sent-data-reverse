@@ -494,6 +494,17 @@ export function mountSdrAdminUI({
         control = element(document, "input", { type: "checkbox", name: key });
         control.checked = Boolean(current);
         label.append(control);
+      } else if (definition.editor === "textarea" && definition.type === "string") {
+        control = element(document, "textarea", {
+          name: key,
+          rows: Number.isInteger(definition.rows) && definition.rows >= 2 && definition.rows <= 20
+            ? definition.rows
+            : 4,
+          ...(typeof definition.placeholder === "string" ? { placeholder: definition.placeholder } : {})
+        });
+        control.value = current == null ? "" : String(current);
+        if (definition.maxLength !== undefined) control.maxLength = definition.maxLength;
+        label.append(control);
       } else if (definition.editor === "products" && definition.type === "array") {
         control = createProductListEditor(document, current, async (file) => {
         if (!file || !["image/jpeg", "image/png", "image/gif", "image/webp"].includes(file.type)) {

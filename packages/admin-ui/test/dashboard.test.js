@@ -624,3 +624,54 @@ test("shows live product field validation and duplicate ID errors", async () => 
   assert.match(statuses[0].textContent, /Price must/);
   dashboard.destroy();
 });
+
+
+test("renders long-form string fields with the schema textarea editor", async () => {
+  const root = fakeRoot();
+  const longText = "A description for any kind of application.";
+  const fetchImpl = async (url) => {
+    const payload = url.endsWith("/schema")
+      ? { schema: { "content.description": {
+          type: "string",
+          editor: "textarea",
+          rows: 8,
+          maxLength: 500,
+          label: "Description",
+          placeholder: "Write a description",
+          default: longText
+        } } }
+      : url.endsWith("/stored-values")
+        ? { values: { "content.description": { exists: false } } }
+        : { values: { "content.description": longText } };
+    return { ok: true, status: 200, json: async () => payload };
+  };
+  const dashboard = mountSdrAdminUI({ root, fetchImpl });
+  await dashboard.ready;
+
+  const textareas = walk(root, (node) => node.tagName === "textarea");
+  assert.equal(textareas.length, 1);
+  assert.equal(textareas[0].value, longText);
+  assert.equal(textareas[0].rows, 8);
+  assert.equal(textareas[0].maxLength, 500);
+  assert.equal(textareas[0].placeholder, "Write a description");
+
+  textareas[0].value = "Updated application description.";
+  await walk(root, (node) => node.tagName === "button" && node.textContent === "Save")[0].listeners.click();
+  dashboard.destroy();
+});
+
+test("uses safe default rows for invalid textarea metadata", async () => {
+  const root = fakeRoot();
+  const fetchImpl = async (url) => {
+    const payload = url.endsWith("/schema")
+      ? { schema: { "content.description": { type: "string", editor: "textarea", rows: 100, default: "Text" } } }
+      : url.endsWith("/stored-values")
+        ? { values: { "content.description": { exists: false } } }
+        : { values: { "content.description": "Text" } };
+    return { ok: true, status: 200, json: async () => payload };
+  };
+  const dashboard = mountSdrAdminUI({ root, fetchImpl });
+  await dashboard.ready;
+  assert.equal(walk(root, (node) => node.tagName === "textarea")[0].rows, 4);
+  dashboard.destroy();
+});
