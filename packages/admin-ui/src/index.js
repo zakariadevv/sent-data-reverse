@@ -539,10 +539,12 @@ export function mountSdrAdminUI({
         control.value = JSON.stringify(current, null, 2);
         control.setAttribute("spellcheck", "false");
         const jsonStatus = element(document, "small", {
+          id: "sdr-admin-json-status-" + fieldIndex,
           className: "sdr-admin-json-status",
           role: "status",
           "aria-live": "polite"
         });
+        control.setAttribute("aria-describedby", "sdr-admin-json-status-" + fieldIndex);
         const formatJson = element(document, "button", { type: "button" }, "Format JSON");
         function validateJson() {
           try {
@@ -602,6 +604,9 @@ export function mountSdrAdminUI({
           role: "status",
           "aria-live": "polite"
         });
+        characterCount.id = "sdr-admin-character-count-" + fieldIndex;
+        const existingDescription = control.getAttribute("aria-describedby");
+        control.setAttribute("aria-describedby", [existingDescription, characterCount.id].filter(Boolean).join(" "));
         const updateCharacterCount = () => {
           const length = control.value.length;
           characterCount.textContent = `${length}/${definition.maxLength} characters`;

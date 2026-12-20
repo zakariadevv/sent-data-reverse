@@ -764,7 +764,7 @@ test("associates schema field descriptions with their controls for assistive tec
   const fetchImpl = async (url) => {
     const payload = url.endsWith('/schema')
       ? { schema: {
-          "site.title": { type: "string", label: "Site title", description: "Shown in the browser tab and page header.", default: "Example" },
+          "site.title": { type: "string", label: "Site title", description: "Shown in the browser tab and page header.", maxLength: 80, default: "Example" },
           "site.layout": { type: "object", description: "Provide the layout settings as a JSON object.", default: { columns: 2 } }
         } }
       : url.endsWith('/stored-values')
@@ -779,11 +779,15 @@ test("associates schema field descriptions with their controls for assistive tec
   const titleHelp = walk(root, node => node.attributes.id === "sdr-admin-help-0")[0];
   assert.ok(titleHelp);
   assert.equal(titleHelp.textContent, "Shown in the browser tab and page header.");
-  assert.equal(title.attributes["aria-describedby"], "sdr-admin-help-0");
+  assert.equal(title.attributes["aria-describedby"], "sdr-admin-help-0 sdr-admin-character-count-0");
+  const titleCount = walk(root, node => node.attributes.id === "sdr-admin-character-count-0")[0];
+  assert.equal(titleCount.textContent, "7/80 characters");
 
   const json = walk(root, node => node.tagName === "textarea" && node.name === "site.layout")[0];
   const jsonHelp = walk(root, node => node.attributes.id === "sdr-admin-help-1")[0];
   assert.ok(jsonHelp);
-  assert.equal(json.attributes["aria-describedby"], "sdr-admin-help-1");
+  assert.equal(json.attributes["aria-describedby"], "sdr-admin-json-status-1 sdr-admin-help-1");
+  const jsonStatus = walk(root, node => node.attributes.id === "sdr-admin-json-status-1")[0];
+  assert.equal(jsonStatus.textContent, "Valid JSON object.");
   dashboard.destroy();
 });
