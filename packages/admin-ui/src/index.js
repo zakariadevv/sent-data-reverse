@@ -249,13 +249,13 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
       }
       const upload = element(document, "button", { type: "button" }, "Upload image");
       const browse = element(document, "button", { type: "button" }, "Choose existing image");
-      updateAccessibleProductLabels();
       const uploadStatus = element(document, "small", {
         className: "sdr-product-upload-status",
         role: "status",
         "aria-live": "polite"
       }, "");
       const pickerHost = element(document, "div", { className: "sdr-media-picker" });
+      updateAccessibleProductLabels();
       browse.addEventListener("click", async () => {
         browse.disabled = true;
         uploadStatus.textContent = "Loading image library…";
