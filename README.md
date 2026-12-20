@@ -1,10 +1,10 @@
 # Sent Data Reverse (SDR)
 
-**Send controlled data changes back to a website without editing its original source code.**
+**Manage approved data in any website or application through a control panel, without editing its original source code.**
 
-Sent Data Reverse (SDR) is an open-source, file-oriented system that lets a website developer expose selected, validated values to an authorized management interface. Site owners can then update those values while the developer retains control of the website's code, layout, and application logic.
+Sent Data Reverse (SDR) is an open-source, embeddable data-management engine for websites and applications of many kinds. A developer exposes selected, validated values to an authorized management interface. An authorized owner or operator can update those values while the developer retains control of the application's source code, layout, and business logic.
 
-> **Core idea:** Change managed website content from the control panel, not by editing the original code.
+> **Core idea:** Change approved application data from the control panel, not by editing the original code.
 
 ## Project status
 
@@ -28,11 +28,11 @@ Before exposing an SDR integration to real users, follow the [deployment checkli
 
 ## Intended workflow
 
-1. A developer integrates SDR into an existing website.
-2. The developer registers the values that are safe to manage.
-3. SDR exposes those values through a protected management API.
-4. An authorized site owner edits values in the admin panel.
-5. The configured storage/publishing adapter makes the updated values available to the website.
+1. A developer integrates SDR into an existing website, web app, or other application.
+2. The developer registers the data keys that are safe and meaningful to manage.
+3. SDR exposes those keys through a protected management API and schema-driven admin interface.
+4. An authorized owner or operator edits values in the admin panel.
+5. The configured storage and propagation adapters make committed values available to connected application instances.
 
 The exact publishing behavior depends on the host and adapter. A change to stored data is not automatically a source-code deployment.
 

@@ -1,9 +1,16 @@
-# Initial architecture
+# SDR architecture
+
+## Product scope
+
+SDR is a general-purpose data management and synchronization layer, not an e-commerce engine. The core does not assume what a key represents or which kind of application consumes it. A schema may describe content, configuration, records, or other JSON-compatible application data.
+
+The developer owns the application integration: which keys exist, which are editable, which are public, how values are validated, and how the application reacts to updates. The management panel edits registered data; it does not edit application source code or replace application business logic.
+
 
 ## High-level flow
 
 ```text
-Existing website
+Existing website or application
     |
     | developer registers editable values
     v
