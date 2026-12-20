@@ -86,8 +86,13 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
       if (!priceText || !Number.isFinite(price) || price < 0 || price > 1000000) issues.push("Price must be between 0 and 1,000,000.");
       if (imageUrl.length > 2048 || (imageUrl && !isSafeProductImageUrl(imageUrl))) issues.push("Image URL must be HTTPS or a valid local media path (max 2,048 characters).");
       for (const [input, invalid] of checks) {
-        if (invalid) input.setAttribute("aria-invalid", "true");
-        else input.removeAttribute("aria-invalid");
+        if (invalid) {
+          input.setAttribute("aria-invalid", "true");
+          input.setAttribute("aria-errormessage", row._validationStatus.id);
+        } else {
+          input.removeAttribute("aria-invalid");
+          input.removeAttribute("aria-errormessage");
+        }
       }
       row._validationStatus.textContent = issues.length
         ? issues.join(" ")
