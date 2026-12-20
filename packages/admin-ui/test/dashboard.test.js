@@ -21,6 +21,18 @@ class FakeElement {
   files = [];
   getAttribute(name) { return this.attributes[name]; }
   removeAttribute(name) { delete this.attributes[name]; }
+  querySelector(selector) {
+    const tag = selector.toUpperCase();
+    const visit = (node) => {
+      for (const child of node.children) {
+        if (child.tagName === tag) return child;
+        const nested = visit(child);
+        if (nested) return nested;
+      }
+      return null;
+    };
+    return visit(this);
+  }
 }
 function fakeRoot() {
   const dispatchedEvents = [];
@@ -534,8 +546,13 @@ test("selects an existing uploaded image from the authenticated media library", 
   const useForBag = walk(root, node => node.tagName === "button" && node.textContent === "Use selected image")[0];
   assert.equal(useForBag.attributes["aria-label"], "Use selected image for Bag");
   assert.equal(picker.children.length, 2);
-  const filter = walk(root, node => node.tagName === "input" && node.attributes["aria-label"] === "Filter uploaded images")[0];
-  assert.ok(filter);
+  const productName = walk(root, node => node.tagName === "input" && node.name?.endsWith("-name"))[0];
+  productName.value = "Travel Bag";
+  productName.listeners.input();
+  assert.equal(filterForBag.attributes["aria-label"], "Filter uploaded images for Travel Bag");
+  assert.equal(picker.attributes["aria-label"], "Choose an uploaded image for Travel Bag");
+  assert.equal(useForBag.attributes["aria-label"], "Use selected image for Travel Bag");
+  const filter = filterForBag;
   filter.value = "webp";
   filter.listeners.input();
   assert.equal(picker.children.length, 1);
