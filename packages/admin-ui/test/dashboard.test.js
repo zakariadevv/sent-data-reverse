@@ -463,6 +463,12 @@ test("uploads a product image through the authenticated image endpoint", async (
   const dashboard = mountSdrAdminUI({ root, fetchImpl, headers: () => ({ "x-csrf-token": "csrf" }) });
   await dashboard.ready;
   const fileInput = walk(root, (node) => node.tagName === "input" && node.type === "file")[0];
+  assert.equal(fileInput.attributes["aria-label"], "Choose image file for Bag");
+  const productRegion = walk(root, node => node.tagName === "section" && node.className === "sdr-product-item")[0];
+  assert.equal(productRegion.attributes["aria-labelledby"], "sdr-product-0-heading");
+  const uploadStatus = walk(root, node => node.className === "sdr-product-upload-status")[0];
+  assert.equal(uploadStatus.attributes.role, "status");
+  assert.equal(uploadStatus.attributes["aria-live"], "polite");
   fileInput.files = [{ type: "image/png", name: "bag.png" }];
   const upload = walk(root, (node) => node.tagName === "button").find((button) => button.textContent === "Upload image");
   await upload.listeners.click();

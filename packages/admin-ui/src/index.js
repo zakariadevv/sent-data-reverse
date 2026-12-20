@@ -101,8 +101,13 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
     rows.length = 0;
     root.append(imageSummary);
     products.forEach((product, index) => {
-      const card = element(document, "section", { className: "sdr-product-item" });
-      const heading = element(document, "h3", {}, product.name || `Product ${index + 1}`);
+      const card = element(document, "section", {
+        className: "sdr-product-item",
+        "aria-labelledby": `sdr-product-${index}-heading`
+      });
+      const heading = element(document, "h3", {
+        id: `sdr-product-${index}-heading`
+      }, product.name || `Product ${index + 1}`);
       card.append(heading);
       const controls = {};
       const validationStatus = element(document, "small", {
@@ -201,8 +206,15 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
         render();
       });
       reorder.append(moveUp, moveDown, remove);
-      const fileInput = element(document, "input", { type: "file", accept: "image/jpeg,image/png,image/gif,image/webp" });
-      const clearImage = element(document, "button", { type: "button" }, "Remove image");
+      const fileInput = element(document, "input", {
+        type: "file",
+        accept: "image/jpeg,image/png,image/gif,image/webp",
+        "aria-label": `Choose image file for ${product.name || `product ${index + 1}`}`
+      });
+      const clearImage = element(document, "button", {
+        type: "button",
+        "aria-label": `Remove image from ${product.name || `product ${index + 1}`}`
+      }, "Remove image");
       clearImage.addEventListener("click", () => {
         controls.imageUrl.value = "";
         fileInput.value = "";
@@ -212,7 +224,11 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
       });
       const upload = element(document, "button", { type: "button" }, "Upload image");
       const browse = element(document, "button", { type: "button" }, "Choose existing image");
-      const uploadStatus = element(document, "small", {}, "");
+      const uploadStatus = element(document, "small", {
+        className: "sdr-product-upload-status",
+        role: "status",
+        "aria-live": "polite"
+      }, "");
       const pickerHost = element(document, "div", { className: "sdr-media-picker" });
       browse.addEventListener("click", async () => {
         browse.disabled = true;
