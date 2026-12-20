@@ -526,8 +526,13 @@ test("selects an existing uploaded image from the authenticated media library", 
   await dashboard.ready;
   const buttons = walk(root, node => node.tagName === "button");
   await buttons.find(button => button.textContent === "Choose existing image").listeners.click();
-  const picker = walk(root, node => node.tagName === "select").find(node => node.attributes["aria-label"] === "Choose an uploaded image");
+  const picker = walk(root, node => node.tagName === "select").find(node => node.attributes["aria-label"] === "Choose an uploaded image for Bag");
   assert.ok(picker);
+  assert.equal(picker.attributes["aria-label"], "Choose an uploaded image for Bag");
+  const filterForBag = walk(root, node => node.tagName === "input" && node.attributes["aria-label"] === "Filter uploaded images for Bag")[0];
+  assert.ok(filterForBag);
+  const useForBag = walk(root, node => node.tagName === "button" && node.textContent === "Use selected image")[0];
+  assert.equal(useForBag.attributes["aria-label"], "Use selected image for Bag");
   assert.equal(picker.children.length, 2);
   const filter = walk(root, node => node.tagName === "input" && node.attributes["aria-label"] === "Filter uploaded images")[0];
   assert.ok(filter);

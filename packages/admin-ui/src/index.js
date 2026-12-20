@@ -240,6 +240,12 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
         remove.setAttribute("aria-label", `Remove ${name}`);
         upload.setAttribute("aria-label", `Upload image for ${name}`);
         browse.setAttribute("aria-label", `Choose existing image for ${name}`);
+        const search = pickerHost.querySelector?.("input");
+        const picker = pickerHost.querySelector?.("select");
+        const useSelected = pickerHost.querySelector?.("button");
+        if (search) search.setAttribute("aria-label", `Filter uploaded images for ${name}`);
+        if (picker) picker.setAttribute("aria-label", `Choose an uploaded image for ${name}`);
+        if (useSelected) useSelected.setAttribute("aria-label", `Use selected image for ${name}`);
       }
       const upload = element(document, "button", { type: "button" }, "Upload image");
       const browse = element(document, "button", { type: "button" }, "Choose existing image");
@@ -263,13 +269,19 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
             uploadStatus.textContent = "No valid uploaded images are available yet.";
             return;
           }
+          const productName = controls.name.value.trim() || `product ${index + 1}`;
           const search = element(document, "input", {
             type: "search",
             placeholder: "Filter by image ID or format",
-            "aria-label": "Filter uploaded images"
+            "aria-label": `Filter uploaded images for ${productName}`
           });
-          const picker = element(document, "select", { "aria-label": "Choose an uploaded image" });
-          const useSelected = element(document, "button", { type: "button" }, "Use selected image");
+          const picker = element(document, "select", {
+            "aria-label": `Choose an uploaded image for ${productName}`
+          });
+          const useSelected = element(document, "button", {
+            type: "button",
+            "aria-label": `Use selected image for ${productName}`
+          }, "Use selected image");
           function renderOptions() {
             const query = search.value.trim().toLowerCase();
             const matches = images.filter((image) =>
