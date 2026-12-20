@@ -75,6 +75,12 @@ Do not mark an environment production-ready until the applicable items above are
 A completed checklist is evidence of a reviewed deployment configuration, not a guarantee that failures or security incidents are impossible.
 
 
+## HTTP request limits
+
+- Configure header, request, and keep-alive timeouts that fit expected payload sizes and client latency; avoid unlimited or excessively long request windows.
+- Confirm the hosting proxy/load balancer timeouts are compatible with the application timeouts and upload limits.
+- Keep a finite per-socket request limit and monitor unexpected connection churn after changing it.
+
 ## Process termination
 
 - Configure the process manager or container to send `SIGTERM` (or `SIGINT` for an interactive stop) and allow the starter's graceful shutdown handler to run.

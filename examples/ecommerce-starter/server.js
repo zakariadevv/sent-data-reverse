@@ -17,6 +17,9 @@ import { createLocalImageStorageAdapter } from "./image-storage.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.PORT || 3000);
+if (!Number.isSafeInteger(port) || port < 1 || port > 65535) {
+  throw new Error("PORT must be an integer between 1 and 65535.");
+}
 const adminToken = process.env.SDR_ADMIN_TOKEN;
 const adminPassword = process.env.SDR_DEMO_PASSWORD;
 const sessionSecret = process.env.SDR_SESSION_SECRET;
@@ -30,6 +33,12 @@ function readPositiveSafeInteger(name, fallback) {
     throw new Error(`${name} must be a positive safe integer.`);
   }
   return value;
+}
+const HTTP_HEADERS_TIMEOUT_MS = readPositiveSafeInteger("SDR_HTTP_HEADERS_TIMEOUT_MS", 60_000);
+const HTTP_REQUEST_TIMEOUT_MS = readPositiveSafeInteger("SDR_HTTP_REQUEST_TIMEOUT_MS", 120_000);
+const HTTP_KEEP_ALIVE_TIMEOUT_MS = readPositiveSafeInteger("SDR_HTTP_KEEP_ALIVE_TIMEOUT_MS", 5_000);
+if (HTTP_HEADERS_TIMEOUT_MS > HTTP_REQUEST_TIMEOUT_MS) {
+  throw new Error("SDR_HTTP_HEADERS_TIMEOUT_MS must not exceed SDR_HTTP_REQUEST_TIMEOUT_MS.");
 }
 const SESSION_TTL_MS = readPositiveSafeInteger("SDR_SESSION_TTL_MS", 8 * 60 * 60 * 1000);
 const IMAGE_MAX_BYTES = readPositiveSafeInteger("SDR_IMAGE_MAX_BYTES", 5 * 1024 * 1024);
@@ -502,6 +511,11 @@ const server = createServer(async (request, response) => {
     sendJson(response, status, { error: status === 500 ? "Example server error" : error.message });
   }
 });
+
+server.headersTimeout = HTTP_HEADERS_TIMEOUT_MS;
+server.requestTimeout = HTTP_REQUEST_TIMEOUT_MS;
+server.keepAliveTimeout = HTTP_KEEP_ALIVE_TIMEOUT_MS;
+server.maxRequestsPerSocket = 1000;
 
 let shutdownStarted = false;
 function shutdown(signal) {
