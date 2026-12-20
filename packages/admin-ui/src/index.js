@@ -88,7 +88,7 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
       for (const [input, invalid] of checks) {
         if (invalid) {
           input.setAttribute("aria-invalid", "true");
-          input.setAttribute("aria-errormessage", row._validationStatus.id);
+          input.setAttribute("aria-errormessage", row._validationStatus.getAttribute("id"));
         } else {
           input.removeAttribute("aria-invalid");
           input.removeAttribute("aria-errormessage");
