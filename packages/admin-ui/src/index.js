@@ -174,6 +174,7 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
       });
       controls.name.addEventListener("input", () => {
         heading.textContent = controls.name.value.trim() || `Product ${index + 1}`;
+        updateAccessibleProductLabels();
         updateImagePreview();
         updateProductValidation();
       });
@@ -222,6 +223,14 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
         updateImagePreview();
         updateProductValidation();
       });
+      function updateAccessibleProductLabels() {
+        const name = controls.name.value.trim() || `product ${index + 1}`;
+        moveUp.setAttribute("aria-label", `Move ${name} up`);
+        moveDown.setAttribute("aria-label", `Move ${name} down`);
+        fileInput.setAttribute("aria-label", `Choose image file for ${name}`);
+        clearImage.setAttribute("aria-label", `Remove image from ${name}`);
+      }
+      updateAccessibleProductLabels();
       const upload = element(document, "button", { type: "button" }, "Upload image");
       const browse = element(document, "button", { type: "button" }, "Choose existing image");
       const uploadStatus = element(document, "small", {
