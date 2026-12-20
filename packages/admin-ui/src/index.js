@@ -414,7 +414,7 @@ function parseField(definition, control) {
  * The API base must point to the host application's authenticated bridge.
  * headers() can provide an application CSRF header when required by its framework.
  *
- * Optional presentation metadata: label, description, placeholder, and select options.
+ * Optional presentation metadata: label, description, placeholder, select options, and string maxLength feedback.
  * These properties affect only the dashboard; validation remains server-side.
  */
 export function mountSdrAdminUI({
@@ -550,6 +550,22 @@ export function mountSdrAdminUI({
           control.maxLength = definition.maxLength;
         }
         label.append(control);
+      }
+
+      if (definition.type === "string" && Number.isInteger(definition.maxLength) && definition.maxLength >= 0) {
+        const characterCount = element(document, "small", {
+          className: "sdr-admin-character-count",
+          role: "status",
+          "aria-live": "polite"
+        });
+        const updateCharacterCount = () => {
+          const length = control.value.length;
+          characterCount.textContent = `${length}/${definition.maxLength} characters`;
+          characterCount.setAttribute("data-limit-reached", length >= definition.maxLength ? "true" : "false");
+        };
+        control.addEventListener("input", updateCharacterCount);
+        updateCharacterCount();
+        section.append(characterCount);
       }
 
       const actions = element(document, "div", { className: "sdr-admin-actions" });

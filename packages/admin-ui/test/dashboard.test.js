@@ -675,3 +675,40 @@ test("uses safe default rows for invalid textarea metadata", async () => {
   assert.equal(walk(root, (node) => node.tagName === "textarea")[0].rows, 4);
   dashboard.destroy();
 });
+
+
+test("shows accessible live character counts for limited string fields", async () => {
+  const root = fakeRoot();
+  const fetchImpl = async (url) => {
+    const payload = url.endsWith("/schema")
+      ? { schema: {
+          "site.tagline": { type: "string", maxLength: 20, default: "Hello" },
+          "content.description": { type: "string", editor: "textarea", maxLength: 100, default: "Short text" }
+        } }
+      : url.endsWith("/stored-values")
+        ? { values: {} }
+        : { values: { "site.tagline": "Hello", "content.description": "Short text" } };
+    return { ok: true, status: 200, json: async () => payload };
+  };
+  const dashboard = mountSdrAdminUI({ root, fetchImpl });
+  await dashboard.ready;
+
+  const counters = walk(root, node => node.className === "sdr-admin-character-count");
+  assert.equal(counters.length, 2);
+  assert.equal(counters[0].textContent, "5/20 characters");
+  assert.equal(counters[1].textContent, "10/100 characters");
+  assert.equal(counters[0].attributes["aria-live"], "polite");
+
+  const tagline = walk(root, node => node.tagName === "input" && node.name === "site.tagline")[0];
+  tagline.value = "A much longer tagline";
+  tagline.listeners.input();
+  assert.equal(counters[0].textContent, "21/20 characters");
+  assert.equal(counters[0].attributes["data-limit-reached"], "true");
+
+  const description = walk(root, node => node.tagName === "textarea" && node.name === "content.description")[0];
+  description.value = "Updated";
+  description.listeners.input();
+  assert.equal(counters[1].textContent, "7/100 characters");
+  assert.equal(counters[1].attributes["data-limit-reached"], "false");
+  dashboard.destroy();
+});
