@@ -785,7 +785,7 @@ test("associates schema field descriptions with their controls for assistive tec
   const titleHelp = walk(root, node => node.attributes.id === "sdr-admin-help-0")[0];
   assert.ok(titleHelp);
   assert.equal(titleHelp.textContent, "Shown in the browser tab and page header.");
-  assert.equal(title.attributes["aria-describedby"], "sdr-admin-help-0 sdr-admin-character-count-0");
+  assert.equal(title.attributes["aria-describedby"], "sdr-admin-character-count-0 sdr-admin-help-0");
   const titleCount = walk(root, node => node.attributes.id === "sdr-admin-character-count-0")[0];
   assert.equal(titleCount.textContent, "7/80 characters");
 
