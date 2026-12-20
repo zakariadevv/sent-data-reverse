@@ -537,7 +537,50 @@ export function mountSdrAdminUI({
         control = element(document, "textarea", { name: key, rows: 6 });
         control.value = JSON.stringify(current, null, 2);
         control.setAttribute("spellcheck", "false");
-        label.append(control);
+        const jsonStatus = element(document, "small", {
+          className: "sdr-admin-json-status",
+          role: "status",
+          "aria-live": "polite"
+        });
+        const formatJson = element(document, "button", { type: "button" }, "Format JSON");
+        function validateJson() {
+          try {
+            const parsed = JSON.parse(control.value);
+            const validShape = definition.type === "array"
+              ? Array.isArray(parsed)
+              : parsed !== null && typeof parsed === "object" && !Array.isArray(parsed);
+            if (!validShape) throw new Error(definition.type === "array" ? "Expected a JSON array." : "Expected a JSON object.");
+            jsonStatus.textContent = "Valid JSON " + definition.type + ".";
+            jsonStatus.setAttribute("data-state", "valid");
+            control.removeAttribute("aria-invalid");
+          } catch (error) {
+            jsonStatus.textContent = error instanceof SyntaxError
+              ? "Invalid JSON. Check commas, quotes, and brackets."
+              : error.message;
+            jsonStatus.setAttribute("data-state", "error");
+            control.setAttribute("aria-invalid", "true");
+          }
+        }
+        control.addEventListener("input", validateJson);
+        formatJson.addEventListener("click", () => {
+          try {
+            const parsed = JSON.parse(control.value);
+            const validShape = definition.type === "array"
+              ? Array.isArray(parsed)
+              : parsed !== null && typeof parsed === "object" && !Array.isArray(parsed);
+            if (!validShape) throw new Error(definition.type === "array" ? "Expected a JSON array." : "Expected a JSON object.");
+            control.value = JSON.stringify(parsed, null, 2);
+            validateJson();
+          } catch (error) {
+            jsonStatus.textContent = error instanceof SyntaxError
+              ? "Cannot format invalid JSON."
+              : error.message;
+            jsonStatus.setAttribute("data-state", "error");
+            control.setAttribute("aria-invalid", "true");
+          }
+        });
+        label.append(control, formatJson, jsonStatus);
+        validateJson();
       } else {
         control = element(document, "input", {
           type: definition.type === "number" ? "number" : "text",

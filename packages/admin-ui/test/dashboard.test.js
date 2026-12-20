@@ -712,3 +712,48 @@ test("shows accessible live character counts for limited string fields", async (
   assert.equal(counters[1].attributes["data-limit-reached"], "false");
   dashboard.destroy();
 });
+
+
+test("validates and formats object and array JSON fields in the admin dashboard", async () => {
+  const root = fakeRoot();
+  const fetchImpl = async (url) => {
+    const payload = url.endsWith("/schema")
+      ? { schema: {
+          "content.settings": { type: "object", default: { theme: "dark", enabled: true } },
+          "content.items": { type: "array", default: ["one", "two"] }
+        } }
+      : url.endsWith("/stored-values")
+        ? { values: {} }
+        : { values: {
+            "content.settings": { theme: "dark", enabled: true },
+            "content.items": ["one", "two"]
+          } };
+    return { ok: true, status: 200, json: async () => payload };
+  };
+  const dashboard = mountSdrAdminUI({ root, fetchImpl });
+  await dashboard.ready;
+
+  const editors = walk(root, node => node.tagName === "textarea" && node.name?.startsWith("content."));
+  assert.equal(editors.length, 2);
+  const statuses = walk(root, node => node.className === "sdr-admin-json-status");
+  assert.equal(statuses.length, 2);
+  assert.equal(statuses[0].textContent, "Valid JSON object.");
+  assert.equal(statuses[1].textContent, "Valid JSON array.");
+
+  editors[0].value = '{"theme":"light",}';
+  editors[0].listeners.input();
+  assert.equal(statuses[0].attributes["data-state"], "error");
+  assert.equal(editors[0].attributes["aria-invalid"], "true");
+
+  editors[0].value = '{"theme":"light","enabled":false}';
+  const formatButtons = walk(root, node => node.tagName === "button" && node.textContent === "Format JSON");
+  formatButtons[0].listeners.click();
+  assert.equal(editors[0].value, '{\n  "theme": "light",\n  "enabled": false\n}');
+  assert.equal(statuses[0].textContent, "Valid JSON object.");
+
+  editors[1].value = '{"not":"an array"}';
+  editors[1].listeners.input();
+  assert.equal(statuses[1].textContent, "Expected a JSON array.");
+  assert.equal(statuses[1].attributes["data-state"], "error");
+  dashboard.destroy();
+});
