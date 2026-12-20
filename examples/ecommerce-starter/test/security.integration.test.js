@@ -903,3 +903,36 @@ test("starter rejects unsafe HTTP timeout configuration before listening", async
   assert.equal(result.code, 1);
   assert.match(output, /SDR_HTTP_HEADERS_TIMEOUT_MS must not exceed SDR_HTTP_REQUEST_TIMEOUT_MS/);
 });
+
+
+test("starter rejects an out-of-range TCP port before listening", async t => {
+  const dataDirectory = await mkdtemp(join(tmpdir(), "sdr-starter-port-"));
+  t.after(() => rm(dataDirectory, { recursive: true, force: true }));
+  const child = spawn(process.execPath, ["server.js"], {
+    cwd: new URL("..", import.meta.url),
+    env: {
+      ...process.env,
+      PORT: "65536",
+      SDR_ADMIN_TOKEN: "a".repeat(64),
+      SDR_DEMO_PASSWORD: "test-demo-password-that-is-long-enough",
+      SDR_SESSION_SECRET: "b".repeat(64),
+      SDR_DATA_DIR: dataDirectory
+    },
+    stdio: ["ignore", "pipe", "pipe"]
+  });
+  let output = "";
+  child.stdout.on("data", chunk => { output += chunk; });
+  child.stderr.on("data", chunk => { output += chunk; });
+  const result = await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      child.kill("SIGKILL");
+      reject(new Error("starter did not reject invalid TCP port"));
+    }, 3000);
+    child.once("exit", (code, signal) => {
+      clearTimeout(timer);
+      resolve({ code, signal });
+    });
+  });
+  assert.equal(result.code, 1);
+  assert.match(output, /PORT must be an integer between 1 and 65535/);
+});

@@ -78,6 +78,7 @@ A completed checklist is evidence of a reviewed deployment configuration, not a 
 ## HTTP request limits
 
 - Configure header, request, and keep-alive timeouts that fit expected payload sizes and client latency; avoid unlimited or excessively long request windows.
+- Confirm `PORT` is a valid TCP port (1–65535) and the hosting platform passes the intended value.
 - Confirm the hosting proxy/load balancer timeouts are compatible with the application timeouts and upload limits.
 - Keep a finite per-socket request limit and monitor unexpected connection churn after changing it.
 

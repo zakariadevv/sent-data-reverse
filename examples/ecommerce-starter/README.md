@@ -78,7 +78,7 @@ This is an integration starter, not a complete checkout, payment, inventory, or 
 
 ## HTTP server limits
 
-The starter sets explicit HTTP timeouts to reduce exposure to slow or stalled clients: the default header timeout is 60 seconds, the full request timeout is 120 seconds, and keep-alive idle time is 5 seconds. Override them with positive safe-integer millisecond values using `SDR_HTTP_HEADERS_TIMEOUT_MS`, `SDR_HTTP_REQUEST_TIMEOUT_MS`, and `SDR_HTTP_KEEP_ALIVE_TIMEOUT_MS`. The header timeout cannot exceed the request timeout. The server also limits each socket to 1,000 requests before closing it. Choose values that match expected upload sizes, client latency, and the hosting platform's own limits.
+The starter sets explicit HTTP timeouts to reduce exposure to slow or stalled clients: the default header timeout is 60 seconds, the full request timeout is 120 seconds, and keep-alive idle time is 5 seconds. Override them with positive safe-integer millisecond values using `SDR_HTTP_HEADERS_TIMEOUT_MS`, `SDR_HTTP_REQUEST_TIMEOUT_MS`, and `SDR_HTTP_KEEP_ALIVE_TIMEOUT_MS`. The header timeout cannot exceed the request timeout, and `PORT` must be an integer from 1 through 65535. Invalid values cause startup to fail immediately instead of silently selecting an unintended port. The server also limits each socket to 1,000 requests before closing it. Choose values that match expected upload sizes, client latency, and the hosting platform's own limits.
 
 ## Graceful shutdown
 
