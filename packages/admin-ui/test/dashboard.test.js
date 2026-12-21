@@ -503,10 +503,12 @@ test("blocks catalog saves while a product image upload is still running", async
   const removeWhileUploading = buttonsWhileUploading.find(button => button.textContent === "Remove product");
   const moveDownWhileUploading = buttonsWhileUploading.find(button => button.textContent === "Move down");
   const browseWhileUploading = buttonsWhileUploading.find(button => button.textContent === "Choose existing image");
+  const duplicateWhileUploading = buttonsWhileUploading.find(button => button.textContent === "Duplicate product");
   assert.equal(addWhileUploading.disabled, true);
   assert.equal(removeWhileUploading.disabled, true);
   assert.equal(moveDownWhileUploading.disabled, true);
   assert.equal(browseWhileUploading.disabled, true);
+  assert.equal(duplicateWhileUploading.disabled, true);
   await addWhileUploading.listeners.click();
   await removeWhileUploading.listeners.click();
   await moveDownWhileUploading.listeners.click();
@@ -532,6 +534,7 @@ test("blocks catalog saves while a product image upload is still running", async
   assert.equal(removeWhileUploading.disabled, false);
   assert.equal(moveDownWhileUploading.disabled, true); // It remains disabled because this is the last product.
   assert.equal(browseWhileUploading.disabled, false);
+  assert.equal(duplicateWhileUploading.disabled, false);
   assert.equal(validation.attributes["data-state"], "valid");
   dashboard.destroy();
 });

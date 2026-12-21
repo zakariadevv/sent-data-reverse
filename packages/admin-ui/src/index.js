@@ -405,7 +405,7 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
       });
       card.append(validationStatus, imagePreview, imageStatus, fileInput, upload, browse, pickerHost, clearImage, uploadStatus, reorder);
       root.append(card);
-      controls._uploadControls = [controls.imageUrl, fileInput, upload, browse, clearImage, moveUp, moveDown, remove];
+      controls._uploadControls = [controls.imageUrl, fileInput, upload, browse, clearImage, moveUp, moveDown, duplicate, remove];
       controls._validationStatus = validationStatus;
       rows.push(controls);
       for (const key of ["id", "description", "price"]) {
