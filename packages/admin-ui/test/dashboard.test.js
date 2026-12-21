@@ -410,6 +410,16 @@ test("edits product catalog with structured fields instead of JSON", async () =>
   assert.equal(productFileInput.attributes["aria-label"], "Choose image file for Travel mug");
   assert.equal(removeImage.attributes["aria-label"], "Remove image from Travel mug");
   assert.equal(moveUp.attributes["aria-label"], "Move Travel mug up");
+  const duplicateProduct = walk(root, node => node.tagName === "button" && node.textContent === "Duplicate product")[0];
+  assert.equal(duplicateProduct.attributes["aria-label"], "Duplicate Mug");
+  await duplicateProduct.listeners.click();
+  assert.equal(walk(root, node => node.className === "sdr-product-item").length, 2);
+  const duplicatedInputs = walk(root, node => node.tagName === "input" && node.type !== "file");
+  assert.equal(duplicatedInputs[4].value, "");
+  assert.equal(duplicatedInputs[5].value, "Mug (copy)");
+  assert.equal(duplicatedInputs[6].value, "12");
+  const duplicateRemove = walk(root, node => node.tagName === "button" && node.textContent === "Remove product")[1];
+  await duplicateRemove.listeners.click();
   const removeProduct = walk(root, node => node.tagName === "button" && node.textContent === "Remove product")[0];
   const uploadProductImage = walk(root, node => node.tagName === "button" && node.textContent === "Upload image")[0];
   const browseProductImages = walk(root, node => node.tagName === "button" && node.textContent === "Choose existing image")[0];

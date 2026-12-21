@@ -246,6 +246,22 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
         [products[index], products[index + 1]] = [products[index + 1], products[index]];
         render();
       });
+      const duplicate = element(document, "button", {
+        type: "button",
+        "aria-label": `Duplicate ${product.name || `product ${index + 1}`}`
+      }, "Duplicate product");
+      duplicate._baseDisabled = products.length >= 100;
+      duplicate.disabled = duplicate._baseDisabled;
+      duplicate.addEventListener("click", () => {
+        if (products.length >= 100 || rows.some((row) => row._uploading)) return;
+        const copy = {
+          ...product,
+          id: "",
+          name: `${(product.name || "Product").slice(0, 94)} (copy)`
+        };
+        products.splice(index + 1, 0, copy);
+        render();
+      });
       const remove = element(document, "button", {
         type: "button",
         "aria-label": `Remove ${product.name || `product ${index + 1}`}`
@@ -255,7 +271,7 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
         products.splice(index, 1);
         render();
       });
-      reorder.append(moveUp, moveDown, remove);
+      reorder.append(moveUp, moveDown, duplicate, remove);
       const fileInput = element(document, "input", {
         type: "file",
         accept: "image/jpeg,image/png,image/gif,image/webp",
