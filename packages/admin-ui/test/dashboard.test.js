@@ -21,18 +21,6 @@ class FakeElement {
   files = [];
   getAttribute(name) { return this.attributes[name]; }
   removeAttribute(name) { delete this.attributes[name]; }
-  querySelector(selector) {
-    const tag = selector.toUpperCase();
-    const visit = (node) => {
-      for (const child of node.children) {
-        if (child.tagName === tag) return child;
-        const nested = visit(child);
-        if (nested) return nested;
-      }
-      return null;
-    };
-    return visit(this);
-  }
 }
 function fakeRoot() {
   const dispatchedEvents = [];

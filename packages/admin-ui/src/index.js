@@ -240,12 +240,9 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
         remove.setAttribute("aria-label", `Remove ${name}`);
         upload.setAttribute("aria-label", `Upload image for ${name}`);
         browse.setAttribute("aria-label", `Choose existing image for ${name}`);
-        const search = pickerHost.querySelector?.("input");
-        const picker = pickerHost.querySelector?.("select");
-        const useSelected = pickerHost.querySelector?.("button");
-        if (search) search.setAttribute("aria-label", `Filter uploaded images for ${name}`);
-        if (picker) picker.setAttribute("aria-label", `Choose an uploaded image for ${name}`);
-        if (useSelected) useSelected.setAttribute("aria-label", `Use selected image for ${name}`);
+        if (pickerHost._search) pickerHost._search.setAttribute("aria-label", `Filter uploaded images for ${name}`);
+        if (pickerHost._picker) pickerHost._picker.setAttribute("aria-label", `Choose an uploaded image for ${name}`);
+        if (pickerHost._useSelected) pickerHost._useSelected.setAttribute("aria-label", `Use selected image for ${name}`);
       }
       const upload = element(document, "button", { type: "button" }, "Upload image");
       const browse = element(document, "button", { type: "button" }, "Choose existing image");
@@ -307,6 +304,9 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
             updateProductValidation();
             uploadStatus.textContent = "Existing image selected. Save the product to publish the change.";
           });
+          pickerHost._search = search;
+          pickerHost._picker = picker;
+          pickerHost._useSelected = useSelected;
           pickerHost.replaceChildren(search, picker, useSelected);
           renderOptions();
         } catch (error) {
