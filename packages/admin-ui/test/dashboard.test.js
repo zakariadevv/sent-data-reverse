@@ -492,6 +492,47 @@ test("duplicates a product with a blank ID and copied editable values", async ()
 });
 
 
+test("creates normalized and length-safe IDs when duplicating edge-case products", async () => {
+  const root = fakeRoot();
+  const longId = "a".repeat(64);
+  const initial = [
+    { id: "Invalid ID!", name: "Café", description: "", price: 1 },
+    { id: longId, name: "Long ID", description: "", price: 2 }
+  ];
+  const fetchImpl = async (url) => {
+    const payload = url.endsWith("/schema")
+      ? { schema: { "products.catalog": { type: "array", editor: "products", default: initial } } }
+      : url.endsWith("/stored-values")
+        ? { values: { "products.catalog": { exists: false } } }
+        : { values: { "products.catalog": initial } };
+    return { ok: true, status: 200, json: async () => payload };
+  };
+  const dashboard = mountSdrAdminUI({ root, fetchImpl });
+  await dashboard.ready;
+
+  const duplicateCafe = () => walk(root, node =>
+    node.tagName === "button" && node.getAttribute("aria-label") === "Duplicate Café"
+  )[0];
+  await duplicateCafe().listeners.click();
+  await duplicateCafe().listeners.click();
+
+  const duplicateLong = () => walk(root, node =>
+    node.tagName === "button" && node.getAttribute("aria-label") === "Duplicate Long ID"
+  )[0];
+  await duplicateLong().listeners.click();
+  await duplicateLong().listeners.click();
+
+  const ids = walk(root, node => node.tagName === "input" && node.name?.endsWith("-id"))
+    .map(input => input.value);
+  assert.deepEqual(ids, [
+    "Invalid ID!", "cafe-copy-2", "cafe-copy",
+    longId, "a".repeat(56) + "-copy-2", "a".repeat(56) + "-copy"
+  ]);
+  assert.ok(ids.filter(id => id.startsWith("a")).every(id => id.length <= 64));
+  dashboard.destroy();
+});
+
+
 test("blocks catalog saves while a product image upload is still running", async () => {
   const root = fakeRoot();
   const initial = [{ id: "bag", name: "Bag", description: "", price: 10 }];
