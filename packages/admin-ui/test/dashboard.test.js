@@ -486,6 +486,11 @@ test("blocks catalog saves while a product image upload is still running", async
   const addWhileUploading = buttonsWhileUploading.find(button => button.textContent === "Add product");
   const removeWhileUploading = buttonsWhileUploading.find(button => button.textContent === "Remove product");
   const moveDownWhileUploading = buttonsWhileUploading.find(button => button.textContent === "Move down");
+  const browseWhileUploading = buttonsWhileUploading.find(button => button.textContent === "Choose existing image");
+  assert.equal(addWhileUploading.disabled, true);
+  assert.equal(removeWhileUploading.disabled, true);
+  assert.equal(moveDownWhileUploading.disabled, true);
+  assert.equal(browseWhileUploading.disabled, true);
   await addWhileUploading.listeners.click();
   await removeWhileUploading.listeners.click();
   await moveDownWhileUploading.listeners.click();
@@ -506,6 +511,10 @@ test("blocks catalog saves while a product image upload is still running", async
   }) });
   await pending;
   assert.equal(upload.disabled, false);
+  assert.equal(addWhileUploading.disabled, false);
+  assert.equal(removeWhileUploading.disabled, false);
+  assert.equal(moveDownWhileUploading.disabled, false);
+  assert.equal(browseWhileUploading.disabled, false);
   assert.equal(validation.attributes["data-state"], "valid");
   dashboard.destroy();
 });

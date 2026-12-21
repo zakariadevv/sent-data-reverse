@@ -31,6 +31,16 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
   let products = Array.isArray(initialValue) ? initialValue.map((item) => ({ ...item })) : [];
   const root = element(document, "div", { className: "sdr-product-list" });
   const rows = [];
+  let addButton = null;
+  function updateUploadControls() {
+    const locked = rows.some((row) => row._uploading);
+    for (const row of rows) {
+      for (const control of row._uploadControls || []) {
+        control.disabled = locked || Boolean(control._baseDisabled);
+      }
+    }
+    if (addButton) addButton.disabled = locked || rows.length >= 100;
+  }
   const imageSummary = element(document, "p", {
     className: "sdr-product-image-summary",
     role: "status",
@@ -218,7 +228,8 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
         type: "button",
         "aria-label": `Move ${product.name || `product ${index + 1}`} up`
       }, "Move up");
-      moveUp.disabled = index === 0;
+      moveUp._baseDisabled = index === 0;
+      moveUp.disabled = moveUp._baseDisabled;
       moveUp.addEventListener("click", () => {
         if (index === 0 || rows.some((row) => row._uploading)) return;
         [products[index - 1], products[index]] = [products[index], products[index - 1]];
@@ -228,7 +239,8 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
         type: "button",
         "aria-label": `Move ${product.name || `product ${index + 1}`} down`
       }, "Move down");
-      moveDown.disabled = index === products.length - 1;
+      moveDown._baseDisabled = index === products.length - 1;
+      moveDown.disabled = moveDown._baseDisabled;
       moveDown.addEventListener("click", () => {
         if (index >= products.length - 1 || rows.some((row) => row._uploading)) return;
         [products[index], products[index + 1]] = [products[index + 1], products[index]];
@@ -354,6 +366,7 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
         if (!file) return;
         upload.disabled = true;
         controls._uploading = true;
+        updateUploadControls();
         updateProductValidation();
         try {
           const result = await uploadImage(file);
@@ -368,12 +381,13 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
           uploadStatus.textContent = error.message || "Image upload failed.";
         } finally {
           controls._uploading = false;
-          upload.disabled = false;
+          updateUploadControls();
           updateProductValidation();
         }
       });
       card.append(validationStatus, imagePreview, imageStatus, fileInput, upload, browse, pickerHost, clearImage, uploadStatus, reorder);
       root.append(card);
+      controls._uploadControls = [fileInput, upload, browse, clearImage, moveUp, moveDown, remove];
       controls._validationStatus = validationStatus;
       rows.push(controls);
       for (const key of ["id", "description", "price"]) {
@@ -390,7 +404,9 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
       "aria-describedby": "sdr-product-catalog-summary"
     }, "Add product");
     catalogSummary.setAttribute("id", "sdr-product-catalog-summary");
-    add.disabled = products.length >= 100;
+    add._baseDisabled = products.length >= 100;
+    add.disabled = add._baseDisabled;
+    addButton = add;
     add.addEventListener("click", () => {
       if (products.length >= 100 || rows.some((row) => row._uploading)) return;
       products.push({ id: "", name: "", description: "", price: 0, imageUrl: "" });
