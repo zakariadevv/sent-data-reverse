@@ -410,16 +410,6 @@ test("edits product catalog with structured fields instead of JSON", async () =>
   assert.equal(productFileInput.attributes["aria-label"], "Choose image file for Travel mug");
   assert.equal(removeImage.attributes["aria-label"], "Remove image from Travel mug");
   assert.equal(moveUp.attributes["aria-label"], "Move Travel mug up");
-  const duplicateProduct = walk(root, node => node.tagName === "button" && node.textContent === "Duplicate product")[0];
-  assert.equal(duplicateProduct.attributes["aria-label"], "Duplicate Mug");
-  await duplicateProduct.listeners.click();
-  assert.equal(walk(root, node => node.className === "sdr-product-item").length, 2);
-  const duplicatedInputs = walk(root, node => node.tagName === "input" && node.type !== "file");
-  assert.equal(duplicatedInputs[4].value, "");
-  assert.equal(duplicatedInputs[5].value, "Mug (copy)");
-  assert.equal(duplicatedInputs[6].value, "12");
-  const duplicateRemove = walk(root, node => node.tagName === "button" && node.textContent === "Remove product")[1];
-  await duplicateRemove.listeners.click();
   const removeProduct = walk(root, node => node.tagName === "button" && node.textContent === "Remove product")[0];
   const uploadProductImage = walk(root, node => node.tagName === "button" && node.textContent === "Upload image")[0];
   const browseProductImages = walk(root, node => node.tagName === "button" && node.textContent === "Choose existing image")[0];
@@ -462,6 +452,38 @@ test("edits product catalog with structured fields instead of JSON", async () =>
   await buttons.find((button) => button.textContent === "Save").listeners.click();
   const saved = JSON.parse(calls.at(-1).options.body).value;
   assert.deepEqual(saved, [{ id: "mug", name: "Updated mug", description: "Coffee mug", price: 15.5, imageUrl: "https://cdn.example.com/mug.jpg" }]);
+  dashboard.destroy();
+});
+
+
+test("duplicates a product with a blank ID and copied editable values", async () => {
+  const root = fakeRoot();
+  const initial = [{ id: "mug", name: "Mug", description: "Coffee mug", price: 12, imageUrl: "https://cdn.example.com/mug.jpg" }];
+  const fetchImpl = async (url) => {
+    const payload = url.endsWith("/schema")
+      ? { schema: { "products.catalog": { type: "array", editor: "products", default: initial } } }
+      : url.endsWith("/stored-values")
+        ? { values: { "products.catalog": { exists: false } } }
+        : { values: { "products.catalog": initial } };
+    return { ok: true, status: 200, json: async () => payload };
+  };
+  const dashboard = mountSdrAdminUI({ root, fetchImpl });
+  await dashboard.ready;
+  const duplicate = walk(root, node => node.tagName === "button" && node.textContent === "Duplicate product")[0];
+  assert.equal(duplicate.attributes["aria-label"], "Duplicate Mug");
+  await duplicate.listeners.click();
+  const products = walk(root, node => node.className === "sdr-product-item");
+  assert.equal(products.length, 2);
+  const ids = walk(root, node => node.tagName === "input" && node.name?.endsWith("-id"));
+  const names = walk(root, node => node.tagName === "input" && node.name?.endsWith("-name"));
+  const prices = walk(root, node => node.tagName === "input" && node.name?.endsWith("-price"));
+  const descriptions = walk(root, node => node.tagName === "textarea");
+  const images = walk(root, node => node.tagName === "input" && node.name?.endsWith("-imageUrl"));
+  assert.deepEqual(ids.map(input => input.value), ["mug", ""]);
+  assert.deepEqual(names.map(input => input.value), ["Mug", "Mug (copy)"]);
+  assert.deepEqual(prices.map(input => input.value), ["12", "12"]);
+  assert.deepEqual(descriptions.map(input => input.value), ["Coffee mug", "Coffee mug"]);
+  assert.deepEqual(images.map(input => input.value), ["https://cdn.example.com/mug.jpg", "https://cdn.example.com/mug.jpg"]);
   dashboard.destroy();
 });
 
