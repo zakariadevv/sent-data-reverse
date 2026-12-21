@@ -384,7 +384,7 @@ test("edits product catalog with structured fields instead of JSON", async () =>
   assert.equal(productInputs.length, 4);
   assert.equal(descriptionInput.value, "Coffee mug");
   assert.equal(descriptionInput.attributes.maxlength, "500");
-  assert.equal(descriptionInput.attributes.rows, 4);
+  assert.equal(descriptionInput.rows, 4);
   assert.equal(descriptionInput.attributes["aria-describedby"], "sdr-product-0-validation");
   const imageStatus = walk(root, (node) => node.className === "sdr-product-image-status")[0];
   assert.equal(imageStatus.textContent, "Missing product image.");
@@ -546,7 +546,7 @@ test("adds and removes products in the structured catalog editor", async () => {
   assert.equal(catalogSummary.textContent, "1 of 100 products in the catalog.");
   let buttons = walk(root, (node) => node.tagName === "button");
   await buttons.find((button) => button.textContent === "Add product").listeners.click();
-  assert.equal(walk(root, (node) => node.tagName === "input" && node.type !== "file").length, 10);
+  assert.equal(walk(root, (node) => node.tagName === "input" && node.type !== "file").length, 8);
   const summary = walk(root, (node) => node.className === "sdr-product-image-summary")[0];
   assert.equal(summary.textContent, "2 missing image(s); 0 invalid image URL(s).");
   assert.equal(catalogSummary.textContent, "2 of 100 products in the catalog.");

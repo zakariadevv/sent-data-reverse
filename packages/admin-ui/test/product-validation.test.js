@@ -76,35 +76,35 @@ test("validates product catalog constraints before sending a save request", asyn
   const status = () => walk(root, node => node.tagName === "p" && node.getAttribute("role") === "status")[0];
   const putCount = () => calls.filter(call => call.options.method === "PUT").length;
 
-  inputs()[5].value = "canvas-bag";
+  inputs()[4].value = "canvas-bag";
   await save().listeners.click();
   assert.equal(putCount(), 0);
   assert.match(status().textContent, /unique/i);
 
-  inputs()[5].value = "Invalid ID!";
+  inputs()[4].value = "Invalid ID!";
   await save().listeners.click();
   assert.equal(putCount(), 0);
   assert.match(status().textContent, /lowercase/i);
 
-  inputs()[5].value = "ceramic-mug";
-  inputs()[8].value = "-1";
+  inputs()[4].value = "ceramic-mug";
+  inputs()[6].value = "-1";
   await save().listeners.click();
   assert.equal(putCount(), 0);
   assert.match(status().textContent, /between 0 and 1,000,000/i);
 
-  inputs()[8].value = "18";
-  inputs()[7].value = "x".repeat(501);
+  inputs()[6].value = "18";
+  walk(root, node => node.tagName === "textarea")[1].value = "x".repeat(501);
   await save().listeners.click();
   assert.equal(putCount(), 0);
   assert.match(status().textContent, /at most 500/i);
 
-  inputs()[7].value = "A mug";
-  inputs()[9].value = "0".repeat(2049);
+  walk(root, node => node.tagName === "textarea")[1].value = "A mug";
+  inputs()[7].value = "0".repeat(2049);
   await save().listeners.click();
   assert.equal(putCount(), 0);
   assert.match(status().textContent, /2,048/i);
 
-  inputs()[9].value = "https://cdn.example.com/mug.jpg";
+  inputs()[7].value = "https://cdn.example.com/mug.jpg";
   await save().listeners.click();
   assert.equal(putCount(), 1);
   dashboard.destroy();
