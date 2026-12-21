@@ -149,9 +149,18 @@ test("requires JSON content types for core updates and reset bodies", async () =
     schema: { "site.title": { type: "string", default: "Hello", public: true } },
     adapter: new MapAdapter()
   };
-  const sdr = createSdr(guarded);
-  const originalSet = sdr.setValue.bind(sdr);
-  sdr.setValue = async (...args) => { writes++; return originalSet(...args); };
+  const registry = createSdr(guarded);
+  const sdr = new Proxy(registry, {
+    get(target, property, receiver) {
+      if (property === "setValue") {
+        return async (...args) => {
+          writes++;
+          return Reflect.get(target, property, receiver).apply(target, args);
+        };
+      }
+      return Reflect.get(target, property, receiver);
+    }
+  });
   await withServer(async (base) => {
     const update = await fetch(base + "/sdr/values/site.title", {
       method: "PUT",
