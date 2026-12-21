@@ -452,6 +452,57 @@ test("edits product catalog with structured fields instead of JSON", async () =>
 });
 
 
+test("blocks catalog saves while a product image upload is still running", async () => {
+  const root = fakeRoot();
+  const initial = [{ id: "bag", name: "Bag", description: "", price: 10 }];
+  let finishUpload;
+  const uploadPending = new Promise((resolve) => { finishUpload = resolve; });
+  const calls = [];
+  const fetchImpl = async (url, options = {}) => {
+    calls.push({ url, options });
+    if (url.endsWith("/schema")) return { ok: true, status: 200, json: async () => ({
+      schema: { "products.catalog": { type: "array", editor: "products", default: initial } }
+    }) };
+    if (url.endsWith("/stored-values")) return { ok: true, status: 200, json: async () => ({
+      values: { "products.catalog": { exists: false } }
+    }) };
+    if (url.endsWith("/values") && !options.method) return { ok: true, status: 200, json: async () => ({
+      values: { "products.catalog": initial }
+    }) };
+    if (url.endsWith("/images") && options.method === "POST") return uploadPending;
+    if (options.method === "PUT") return { ok: true, status: 200, json: async () => ({
+      value: JSON.parse(options.body).value
+    }) };
+    throw new Error("Unexpected request: " + url);
+  };
+  const dashboard = mountSdrAdminUI({ root, fetchImpl });
+  await dashboard.ready;
+  const fileInput = walk(root, node => node.tagName === "input" && node.type === "file")[0];
+  fileInput.files = [{ type: "image/png", name: "bag.png" }];
+  const upload = walk(root, node => node.tagName === "button" && node.textContent === "Upload image")[0];
+  const pending = upload.listeners.click();
+  assert.equal(upload.disabled, true);
+  const validation = walk(root, node => node.className === "sdr-product-validation-summary")[0];
+  assert.equal(validation.attributes["data-state"], "error");
+  assert.match(validation.textContent, /need attention/i);
+  const save = walk(root, node => node.tagName === "button" && node.textContent === "Save")[0];
+  await save.listeners.click();
+  assert.equal(calls.some(call => call.options.method === "PUT"), false);
+  assert.match(
+    walk(root, node => node.tagName === "p" && node.getAttribute("role") === "status")[0].textContent,
+    /upload.*finish/i
+  );
+  finishUpload({ ok: true, status: 201, json: async () => ({
+    id: "123e4567-e89b-12d3-a456-426614174000.png",
+    url: "/media/123e4567-e89b-12d3-a456-426614174000.png"
+  }) });
+  await pending;
+  assert.equal(upload.disabled, false);
+  assert.equal(validation.attributes["data-state"], "valid");
+  dashboard.destroy();
+});
+
+
 test("adds and removes products in the structured catalog editor", async () => {
   const root = fakeRoot();
   const initial = [{ id: "one", name: "One", description: "", price: 1 }];

@@ -104,6 +104,7 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
           input.removeAttribute("aria-errormessage");
         }
       }
+      if (row._uploading) issues.push("Wait for the product image upload to finish before saving.");
       row._validationStatus.textContent = issues.length
         ? issues.join(" ")
         : "Product details are valid.";
@@ -351,6 +352,8 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
         const file = fileInput.files?.[0];
         if (!file) return;
         upload.disabled = true;
+        controls._uploading = true;
+        updateProductValidation();
         try {
           const result = await uploadImage(file);
           if (!result || typeof result.url !== "string" || !/^[/]media[/][0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}[.](?:jpg|png|gif|webp)$/i.test(result.url)) {
@@ -363,7 +366,9 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
         } catch (error) {
           uploadStatus.textContent = error.message || "Image upload failed.";
         } finally {
+          controls._uploading = false;
           upload.disabled = false;
+          updateProductValidation();
         }
       });
       card.append(validationStatus, imagePreview, imageStatus, fileInput, upload, browse, pickerHost, clearImage, uploadStatus, reorder);
@@ -397,6 +402,9 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
     if (rows.length > 100) throw new Error("The catalog cannot contain more than 100 products.");
     const ids = new Set();
     return rows.map((row) => {
+      if (row._uploading) {
+        throw new Error("Wait for product image uploads to finish before saving the catalog.");
+      }
       const id = row.id.value.trim();
       if (!/^[a-z0-9-]{1,64}$/.test(id)) {
         throw new Error("Product IDs must be 1-64 lowercase letters, numbers, or hyphens.");
