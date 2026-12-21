@@ -428,11 +428,11 @@ test("edits product catalog with structured fields instead of JSON", async () =>
   assert.equal(validationSummary.textContent, "All product details are valid.");
   assert.equal(validationSummary.attributes["data-state"], "valid");
   productInputs[2].value = "-4";
-  productInputs[3].listeners.input();
+  productInputs[2].listeners.input();
   assert.equal(validationSummary.textContent, "1 product(s) need attention before saving.");
   assert.equal(validationSummary.attributes["data-state"], "error");
   productInputs[2].value = "12";
-  productInputs[3].listeners.input();
+  productInputs[2].listeners.input();
   assert.equal(validationSummary.textContent, "All product details are valid.");
   productInputs[3].value = "https://cdn.example.com/mug.jpg";
   productInputs[3].listeners.input();
