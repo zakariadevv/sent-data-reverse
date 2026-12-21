@@ -220,7 +220,7 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
       }, "Move up");
       moveUp.disabled = index === 0;
       moveUp.addEventListener("click", () => {
-        if (index === 0) return;
+        if (index === 0 || rows.some((row) => row._uploading)) return;
         [products[index - 1], products[index]] = [products[index], products[index - 1]];
         render();
       });
@@ -230,7 +230,7 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
       }, "Move down");
       moveDown.disabled = index === products.length - 1;
       moveDown.addEventListener("click", () => {
-        if (index >= products.length - 1) return;
+        if (index >= products.length - 1 || rows.some((row) => row._uploading)) return;
         [products[index], products[index + 1]] = [products[index + 1], products[index]];
         render();
       });
@@ -239,6 +239,7 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
         "aria-label": `Remove ${product.name || `product ${index + 1}`}`
       }, "Remove product");
       remove.addEventListener("click", () => {
+        if (rows.some((row) => row._uploading)) return;
         products.splice(index, 1);
         render();
       });
@@ -391,7 +392,7 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
     catalogSummary.setAttribute("id", "sdr-product-catalog-summary");
     add.disabled = products.length >= 100;
     add.addEventListener("click", () => {
-      if (products.length >= 100) return;
+      if (products.length >= 100 || rows.some((row) => row._uploading)) return;
       products.push({ id: "", name: "", description: "", price: 0, imageUrl: "" });
       render();
     });

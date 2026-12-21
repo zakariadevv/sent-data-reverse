@@ -482,6 +482,14 @@ test("blocks catalog saves while a product image upload is still running", async
   const upload = walk(root, node => node.tagName === "button" && node.textContent === "Upload image")[0];
   const pending = upload.listeners.click();
   assert.equal(upload.disabled, true);
+  const buttonsWhileUploading = walk(root, node => node.tagName === "button");
+  const addWhileUploading = buttonsWhileUploading.find(button => button.textContent === "Add product");
+  const removeWhileUploading = buttonsWhileUploading.find(button => button.textContent === "Remove product");
+  const moveDownWhileUploading = buttonsWhileUploading.find(button => button.textContent === "Move down");
+  await addWhileUploading.listeners.click();
+  await removeWhileUploading.listeners.click();
+  await moveDownWhileUploading.listeners.click();
+  assert.equal(walk(root, node => node.className === "sdr-product-item").length, 1);
   const validation = walk(root, node => node.className === "sdr-product-validation-summary")[0];
   assert.equal(validation.attributes["data-state"], "error");
   assert.match(validation.textContent, /need attention/i);
