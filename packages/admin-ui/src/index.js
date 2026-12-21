@@ -41,6 +41,11 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
     role: "status",
     "aria-live": "polite"
   });
+  const validationSummary = element(document, "p", {
+    className: "sdr-product-validation-summary",
+    role: "status",
+    "aria-live": "polite"
+  });
   const fields = [
     ["id", "Product ID", "text"],
     ["name", "Product name", "text"],
@@ -104,13 +109,19 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
         : "Product details are valid.";
       row._validationStatus.setAttribute("data-state", issues.length ? "error" : "valid");
     }
+    const invalidCount = rows.filter((row) => row._validationStatus.getAttribute("data-state") === "error").length;
+    validationSummary.textContent = invalidCount === 0
+      ? "All product details are valid."
+      : `${invalidCount} product(s) need attention before saving.`;
+    validationSummary.setAttribute("data-state", invalidCount === 0 ? "valid" : "error");
   }
 
   function render() {
     root.replaceChildren();
     rows.length = 0;
-    root.append(catalogSummary, imageSummary);
+    root.append(catalogSummary, validationSummary, imageSummary);
     catalogSummary.textContent = `${products.length} of 100 products in the catalog.`;
+    validationSummary.textContent = products.length === 0 ? "No product details to validate." : "Checking product details…";
     products.forEach((product, index) => {
       const card = element(document, "section", {
         className: "sdr-product-item",
