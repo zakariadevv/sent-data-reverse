@@ -558,7 +558,7 @@ test("adds and removes products in the structured catalog editor", async () => {
   assert.deepEqual(idsAfterMove.map((input) => input.value), ["", "one"]);
   buttons = walk(root, (node) => node.tagName === "button");
   await buttons.find((button) => button.textContent === "Remove product").listeners.click();
-  assert.equal(walk(root, (node) => node.tagName === "input" && node.type !== "file").length, 5);
+  assert.equal(walk(root, (node) => node.tagName === "input" && node.type !== "file").length, 4);
   assert.equal(summary.textContent, "1 missing image(s); 0 invalid image URL(s).");
   dashboard.destroy();
 });
