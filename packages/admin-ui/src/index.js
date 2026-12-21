@@ -30,12 +30,12 @@ function isSafeProductImageUrl(value) {
 function createUniqueProductId(sourceId, name, existingIds) {
   const normalizedName = String(name || "product")
     .normalize("NFKD")
-    .replace(/\\p{M}/gu, "")
+    .replace(/\p{M}/gu, "")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
   const rawBase = /^[a-z0-9-]{1,64}$/.test(sourceId || "")
-    ? sourceId.replace(/-copy(?:-\\d+)?$/, "")
+    ? sourceId.replace(/-copy(?:-\d+)?$/, "")
     : normalizedName;
   const base = (rawBase || "product").slice(0, 56).replace(/-+$/g, "") || "product";
   let candidate = `${base}-copy`;
