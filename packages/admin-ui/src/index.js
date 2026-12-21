@@ -360,7 +360,7 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
       "aria-label": "Add product to catalog",
       "aria-describedby": "sdr-product-catalog-summary"
     }, "Add product");
-    catalogSummary.id = "sdr-product-catalog-summary";
+    catalogSummary.setAttribute("id", "sdr-product-catalog-summary");
     add.disabled = products.length >= 100;
     add.addEventListener("click", () => {
       if (products.length >= 100) return;
