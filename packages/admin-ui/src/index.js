@@ -609,7 +609,11 @@ export function mountSdrAdminUI({
           "aria-live": "polite"
         });
         control.setAttribute("aria-describedby", "sdr-admin-json-status-" + fieldIndex);
-        const formatJson = element(document, "button", { type: "button" }, "Format JSON");
+        const fieldName = typeof definition.label === "string" && definition.label.trim() ? definition.label.trim() : key;
+        const formatJson = element(document, "button", {
+          type: "button",
+          "aria-label": `Format JSON for ${fieldName}`
+        }, "Format JSON");
         function validateJson() {
           try {
             const parsed = JSON.parse(control.value);
@@ -682,8 +686,15 @@ export function mountSdrAdminUI({
       }
 
       const actions = element(document, "div", { className: "sdr-admin-actions" });
-      const save = element(document, "button", { type: "button" }, "Save");
-      const reset = element(document, "button", { type: "button" }, "Reset to default");
+      const actionFieldName = typeof definition.label === "string" && definition.label.trim() ? definition.label.trim() : key;
+      const save = element(document, "button", {
+        type: "button",
+        "aria-label": `Save ${actionFieldName}`
+      }, "Save");
+      const reset = element(document, "button", {
+        type: "button",
+        "aria-label": `Reset ${actionFieldName} to default`
+      }, "Reset to default");
       save.addEventListener("click", async () => {
         save.disabled = true;
         try {

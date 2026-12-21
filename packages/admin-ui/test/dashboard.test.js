@@ -801,6 +801,11 @@ test("validates and formats object and array JSON fields in the admin dashboard"
 
   editors[0].value = '{"theme":"light","enabled":false}';
   const formatButtons = walk(root, node => node.tagName === "button" && node.textContent === "Format JSON");
+  assert.equal(formatButtons[0].attributes["aria-label"], "Format JSON for content.settings");
+  const saveButtons = walk(root, node => node.tagName === "button" && node.textContent === "Save");
+  const resetButtons = walk(root, node => node.tagName === "button" && node.textContent === "Reset to default");
+  assert.equal(saveButtons[0].attributes["aria-label"], "Save content.settings");
+  assert.equal(resetButtons[0].attributes["aria-label"], "Reset content.settings to default");
   formatButtons[0].listeners.click();
   assert.equal(editors[0].value, '{\n  "theme": "light",\n  "enabled": false\n}');
   assert.equal(statuses[0].textContent, "Valid JSON object.");
