@@ -248,6 +248,7 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
       const browse = element(document, "button", { type: "button" }, "Choose existing image");
       const uploadStatus = element(document, "small", {
         className: "sdr-product-upload-status",
+        id: `sdr-product-${index}-upload-status`,
         role: "status",
         "aria-live": "polite"
       }, "");
@@ -270,14 +271,18 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
           const search = element(document, "input", {
             type: "search",
             placeholder: "Filter by image ID or format",
-            "aria-label": `Filter uploaded images for ${productName}`
+            maxlength: "128",
+            "aria-label": `Filter uploaded images for ${productName}`,
+            "aria-describedby": `sdr-product-${index}-upload-status`
           });
           const picker = element(document, "select", {
-            "aria-label": `Choose an uploaded image for ${productName}`
+            "aria-label": `Choose an uploaded image for ${productName}`,
+            "aria-describedby": `sdr-product-${index}-upload-status`
           });
           const useSelected = element(document, "button", {
             type: "button",
-            "aria-label": `Use selected image for ${productName}`
+            "aria-label": `Use selected image for ${productName}`,
+            "aria-describedby": `sdr-product-${index}-upload-status`
           }, "Use selected image");
           function renderOptions() {
             const query = search.value.trim().toLowerCase();

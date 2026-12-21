@@ -533,6 +533,12 @@ test("selects an existing uploaded image from the authenticated media library", 
   assert.ok(filterForBag);
   const useForBag = walk(root, node => node.tagName === "button" && node.textContent === "Use selected image")[0];
   assert.equal(useForBag.attributes["aria-label"], "Use selected image for Bag");
+  const uploadStatus = walk(root, node => node.className === "sdr-product-upload-status")[0];
+  assert.ok(uploadStatus.attributes.id);
+  for (const control of [filterForBag, picker, useForBag]) {
+    assert.equal(control.attributes["aria-describedby"], uploadStatus.attributes.id);
+  }
+  assert.equal(filterForBag.attributes.maxlength, "128");
   assert.equal(picker.children.length, 2);
   const productName = walk(root, node => node.tagName === "input" && node.name?.endsWith("-name"))[0];
   productName.value = "Travel Bag";
