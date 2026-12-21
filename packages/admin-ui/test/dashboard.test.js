@@ -484,6 +484,34 @@ test("adds and removes products in the structured catalog editor", async () => {
 });
 
 
+test("enforces the 100-product catalog limit with clear live and accessible feedback", async () => {
+  const root = fakeRoot();
+  const products = Array.from({ length: 100 }, (_, index) => ({
+    id: `product-${index + 1}`,
+    name: `Product ${index + 1}`,
+    description: "",
+    price: index + 1
+  }));
+  const fetchImpl = async (url) => {
+    const payload = url.endsWith("/schema")
+      ? { schema: { "products.catalog": { type: "array", editor: "products", default: products } } }
+      : url.endsWith("/stored-values")
+        ? { values: { "products.catalog": { exists: false } } }
+        : { values: { "products.catalog": products } };
+    return { ok: true, status: 200, json: async () => payload };
+  };
+  const dashboard = mountSdrAdminUI({ root, fetchImpl });
+  await dashboard.ready;
+  const summary = walk(root, node => node.className === "sdr-product-catalog-summary")[0];
+  const add = walk(root, node => node.tagName === "button" && node.textContent === "Add product")[0];
+  assert.equal(summary.textContent, "Catalog limit reached: 100 of 100 products. Remove a product before adding another.");
+  assert.equal(add.disabled, true);
+  assert.equal(add.attributes["aria-label"], "Catalog limit reached; remove a product before adding another");
+  assert.equal(add.attributes["aria-describedby"], summary.attributes.id);
+  dashboard.destroy();
+});
+
+
 test("uploads a product image through the authenticated image endpoint", async () => {
   const root = fakeRoot();
   const calls = [];

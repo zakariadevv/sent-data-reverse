@@ -120,7 +120,9 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
     root.replaceChildren();
     rows.length = 0;
     root.append(catalogSummary, validationSummary, imageSummary);
-    catalogSummary.textContent = `${products.length} of 100 products in the catalog.`;
+    catalogSummary.textContent = products.length >= 100
+      ? "Catalog limit reached: 100 of 100 products. Remove a product before adding another."
+      : `${products.length} of 100 products in the catalog.`;
     validationSummary.textContent = products.length === 0 ? "No product details to validate." : "Checking product details…";
     products.forEach((product, index) => {
       const card = element(document, "section", {
@@ -368,7 +370,9 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
     updateProductValidation();
     const add = element(document, "button", {
       type: "button",
-      "aria-label": "Add product to catalog",
+      "aria-label": products.length >= 100
+        ? "Catalog limit reached; remove a product before adding another"
+        : "Add product to catalog",
       "aria-describedby": "sdr-product-catalog-summary"
     }, "Add product");
     catalogSummary.setAttribute("id", "sdr-product-catalog-summary");
