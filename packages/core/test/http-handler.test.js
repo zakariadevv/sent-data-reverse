@@ -142,6 +142,39 @@ test("validates request JSON and body size", async () => {
   }, { maxBodyBytes: 32 });
 });
 
+
+test("requires JSON content types for core updates and reset bodies", async () => {
+  let writes = 0;
+  const guarded = {
+    schema: { "site.title": { type: "string", default: "Hello", public: true } },
+    adapter: new MapAdapter()
+  };
+  const sdr = createSdr(guarded);
+  const originalSet = sdr.setValue.bind(sdr);
+  sdr.setValue = async (...args) => { writes++; return originalSet(...args); };
+  await withServer(async (base) => {
+    const update = await fetch(base + "/sdr/values/site.title", {
+      method: "PUT",
+      headers: { authorization: `Bearer ${TOKEN}`, "content-type": "text/plain" },
+      body: JSON.stringify({ value: "Ignored" })
+    });
+    assert.equal(update.status, 415);
+    assert.match((await update.json()).error, /Content-Type/);
+
+    const reset = await fetch(base + "/sdr/values/site.title", {
+      method: "DELETE",
+      headers: { authorization: `Bearer ${TOKEN}`, "content-type": "text/plain" },
+      body: JSON.stringify({})
+    });
+    assert.equal(reset.status, 415);
+    assert.equal(writes, 0);
+
+    const following = await request(base, "/sdr/values/site.title");
+    assert.equal(following.status, 200);
+    assert.equal((await following.json()).value, "Hello");
+  }, { sdr });
+});
+
 test("rejects weak secrets and invalid body limits", () => {
   const sdr = createSdr({ schema: { x: { type: "string", default: "x" } }, adapter: new MapAdapter() });
   assert.throws(() => createSdrHandler({ sdr, token: "short" }), /at least 32/);

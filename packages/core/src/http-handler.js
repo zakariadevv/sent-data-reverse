@@ -20,7 +20,20 @@ function isAuthorized(request, token) {
   return supplied.length === expected.length && timingSafeEqual(supplied, expected);
 }
 
+async function discardRequestBody(request) {
+  for await (const _chunk of request) {
+    // Drain bodies rejected before parsing so keep-alive connections remain reusable.
+  }
+}
+
 async function readJson(request, maxBodyBytes) {
+  const contentType = String(request.headers["content-type"] || "").split(";", 1)[0].trim().toLowerCase();
+  if (contentType !== "application/json" && !/^application\\/[a-z0-9.+-]+\\+json$/.test(contentType)) {
+    await discardRequestBody(request);
+    const error = new Error("Content-Type must be application/json.");
+    error.statusCode = 415;
+    throw error;
+  }
   const chunks = [];
   let receivedBytes = 0;
   let tooLarge = false;
