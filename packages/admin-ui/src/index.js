@@ -36,6 +36,11 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
     role: "status",
     "aria-live": "polite"
   });
+  const catalogSummary = element(document, "p", {
+    className: "sdr-product-catalog-summary",
+    role: "status",
+    "aria-live": "polite"
+  });
   const fields = [
     ["id", "Product ID", "text"],
     ["name", "Product name", "text"],
@@ -104,7 +109,8 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
   function render() {
     root.replaceChildren();
     rows.length = 0;
-    root.append(imageSummary);
+    root.append(catalogSummary, imageSummary);
+    catalogSummary.textContent = `${products.length} of 100 products in the catalog.`;
     products.forEach((product, index) => {
       const card = element(document, "section", {
         className: "sdr-product-item",

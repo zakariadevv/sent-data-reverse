@@ -409,6 +409,7 @@ test("edits product catalog with structured fields instead of JSON", async () =>
   assert.equal(browseProductImages.attributes["aria-label"], "Choose existing image for Travel mug");
   const summary = walk(root, (node) => node.className === "sdr-product-image-summary")[0];
   assert.equal(summary.textContent, "1 missing image(s); 0 invalid image URL(s).");
+  assert.equal(catalogSummary.textContent, "1 of 100 products in the catalog.");
   productInputs[4].value = "https://cdn.example.com/mug.jpg";
   productInputs[4].listeners.input();
   assert.equal(imageStatus.textContent, "Product image assigned.");
@@ -444,11 +445,16 @@ test("adds and removes products in the structured catalog editor", async () => {
   };
   const dashboard = mountSdrAdminUI({ root, fetchImpl });
   await dashboard.ready;
+  const catalogSummary = walk(root, node => node.className === "sdr-product-catalog-summary")[0];
+  assert.equal(catalogSummary.getAttribute("role"), "status");
+  assert.equal(catalogSummary.getAttribute("aria-live"), "polite");
+  assert.equal(catalogSummary.textContent, "1 of 100 products in the catalog.");
   let buttons = walk(root, (node) => node.tagName === "button");
   await buttons.find((button) => button.textContent === "Add product").listeners.click();
   assert.equal(walk(root, (node) => node.tagName === "input" && node.type !== "file").length, 10);
   const summary = walk(root, (node) => node.className === "sdr-product-image-summary")[0];
   assert.equal(summary.textContent, "2 missing image(s); 0 invalid image URL(s).");
+  assert.equal(catalogSummary.textContent, "2 of 100 products in the catalog.");
   buttons = walk(root, (node) => node.tagName === "button");
   const moveDown = buttons.find((button) => button.textContent === "Move down");
   assert.equal(moveDown.disabled, false);
