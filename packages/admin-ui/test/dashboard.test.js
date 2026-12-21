@@ -386,11 +386,16 @@ test("edits product catalog with structured fields instead of JSON", async () =>
   const firstHeading = walk(root, (node) => node.tagName === "h3")[0];
   assert.equal(firstHeading.textContent, "Mug");
   assert.equal(productInputs[0].attributes.maxlength, "64");
+  assert.equal(productInputs[0].attributes.required, "");
+  assert.equal(productInputs[0].attributes.pattern, "[a-z0-9-]{1,64}");
   assert.equal(productInputs[1].attributes.maxlength, "100");
+  assert.equal(productInputs[1].attributes.required, "");
   assert.equal(productInputs[2].attributes.maxlength, "500");
+  assert.equal(productInputs[3].attributes.required, "");
   assert.equal(productInputs[3].attributes.min, "0");
   assert.equal(productInputs[3].attributes.max, "1000000");
   assert.equal(productInputs[3].attributes.step, "any");
+  assert.equal(productInputs[3].attributes.inputmode, "decimal");
   assert.equal(productInputs[4].attributes.maxlength, "2048");
   productInputs[1].value = "Travel mug";
   productInputs[1].listeners.input();

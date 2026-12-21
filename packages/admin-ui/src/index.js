@@ -150,10 +150,18 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
           "aria-describedby": `sdr-product-${index}-validation`
         });
         if (limits[key]) input.setAttribute("maxlength", String(limits[key]));
+        if (key === "id") {
+          input.setAttribute("required", "");
+          input.setAttribute("pattern", "[a-z0-9-]{1,64}");
+          input.setAttribute("title", "Use 1-64 lowercase letters, numbers, or hyphens.");
+        }
+        if (key === "name") input.setAttribute("required", "");
         if (key === "price") {
+          input.setAttribute("required", "");
           input.setAttribute("min", "0");
           input.setAttribute("max", "1000000");
           input.setAttribute("step", "any");
+          input.setAttribute("inputmode", "decimal");
         }
         input.value = product[key] == null ? "" : String(product[key]);
         wrapper.append(input);
