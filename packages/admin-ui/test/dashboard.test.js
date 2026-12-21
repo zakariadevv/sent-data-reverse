@@ -516,7 +516,7 @@ test("blocks catalog saves while a product image upload is still running", async
   assert.equal(imageUrlWhileUploading.disabled, false);
   assert.equal(addWhileUploading.disabled, false);
   assert.equal(removeWhileUploading.disabled, false);
-  assert.equal(moveDownWhileUploading.disabled, false);
+  assert.equal(moveDownWhileUploading.disabled, true); // It remains disabled because this is the last product.
   assert.equal(browseWhileUploading.disabled, false);
   assert.equal(validation.attributes["data-state"], "valid");
   dashboard.destroy();
