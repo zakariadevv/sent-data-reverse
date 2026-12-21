@@ -409,6 +409,10 @@ test("edits product catalog with structured fields instead of JSON", async () =>
   assert.equal(browseProductImages.attributes["aria-label"], "Choose existing image for Travel mug");
   const summary = walk(root, (node) => node.className === "sdr-product-image-summary")[0];
   const catalogSummary = walk(root, (node) => node.className === "sdr-product-catalog-summary")[0];
+  const addProduct = walk(root, node => node.tagName === "button" && node.textContent === "Add product")[0];
+  assert.equal(addProduct.attributes["aria-label"], "Add product to catalog");
+  assert.equal(addProduct.attributes["aria-describedby"], "sdr-product-catalog-summary");
+  assert.equal(catalogSummary.attributes.id, "sdr-product-catalog-summary");
   assert.equal(summary.textContent, "1 missing image(s); 0 invalid image URL(s).");
   assert.equal(catalogSummary.textContent, "1 of 100 products in the catalog.");
   productInputs[4].value = "https://cdn.example.com/mug.jpg";
