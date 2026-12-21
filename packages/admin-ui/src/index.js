@@ -353,12 +353,14 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
           pickerHost._search = search;
           pickerHost._picker = picker;
           pickerHost._useSelected = useSelected;
+          controls._uploadControls.push(search, picker, useSelected);
+          updateUploadControls();
           pickerHost.replaceChildren(search, picker, useSelected);
           renderOptions();
         } catch (error) {
           uploadStatus.textContent = error.message || "Could not load the image library.";
         } finally {
-          browse.disabled = false;
+          updateUploadControls();
         }
       });
       upload.addEventListener("click", async () => {
@@ -387,7 +389,7 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
       });
       card.append(validationStatus, imagePreview, imageStatus, fileInput, upload, browse, pickerHost, clearImage, uploadStatus, reorder);
       root.append(card);
-      controls._uploadControls = [fileInput, upload, browse, clearImage, moveUp, moveDown, remove];
+      controls._uploadControls = [controls.imageUrl, fileInput, upload, browse, clearImage, moveUp, moveDown, remove];
       controls._validationStatus = validationStatus;
       rows.push(controls);
       for (const key of ["id", "description", "price"]) {

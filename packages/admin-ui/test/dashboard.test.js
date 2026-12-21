@@ -482,6 +482,8 @@ test("blocks catalog saves while a product image upload is still running", async
   const upload = walk(root, node => node.tagName === "button" && node.textContent === "Upload image")[0];
   const pending = upload.listeners.click();
   assert.equal(upload.disabled, true);
+  const imageUrlWhileUploading = walk(root, node => node.tagName === "input" && node.name?.endsWith("-imageUrl"))[0];
+  assert.equal(imageUrlWhileUploading.disabled, true);
   const buttonsWhileUploading = walk(root, node => node.tagName === "button");
   const addWhileUploading = buttonsWhileUploading.find(button => button.textContent === "Add product");
   const removeWhileUploading = buttonsWhileUploading.find(button => button.textContent === "Remove product");
@@ -511,6 +513,7 @@ test("blocks catalog saves while a product image upload is still running", async
   }) });
   await pending;
   assert.equal(upload.disabled, false);
+  assert.equal(imageUrlWhileUploading.disabled, false);
   assert.equal(addWhileUploading.disabled, false);
   assert.equal(removeWhileUploading.disabled, false);
   assert.equal(moveDownWhileUploading.disabled, false);
