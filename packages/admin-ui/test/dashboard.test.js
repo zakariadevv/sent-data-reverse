@@ -479,11 +479,15 @@ test("duplicates a product with a blank ID and copied editable values", async ()
   const prices = walk(root, node => node.tagName === "input" && node.name?.endsWith("-price"));
   const descriptions = walk(root, node => node.tagName === "textarea");
   const images = walk(root, node => node.tagName === "input" && node.name?.endsWith("-imageUrl"));
-  assert.deepEqual(ids.map(input => input.value), ["mug", ""]);
+  assert.deepEqual(ids.map(input => input.value), ["mug", "mug-copy"]);
   assert.deepEqual(names.map(input => input.value), ["Mug", "Mug (copy)"]);
   assert.deepEqual(prices.map(input => input.value), ["12", "12"]);
   assert.deepEqual(descriptions.map(input => input.value), ["Coffee mug", "Coffee mug"]);
   assert.deepEqual(images.map(input => input.value), ["https://cdn.example.com/mug.jpg", "https://cdn.example.com/mug.jpg"]);
+  const duplicateAgain = walk(root, node => node.tagName === "button" && node.textContent === "Duplicate product")[1];
+  await duplicateAgain.listeners.click();
+  const allIds = walk(root, node => node.tagName === "input" && node.name?.endsWith("-id"));
+  assert.deepEqual(allIds.map(input => input.value), ["mug", "mug-copy", "mug-copy-2"]);
   dashboard.destroy();
 });
 

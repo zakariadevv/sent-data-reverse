@@ -27,6 +27,25 @@ function isSafeProductImageUrl(value) {
   }
 }
 
+function createUniqueProductId(name, existingIds) {
+  const base = String(name || "product")
+    .normalize("NFKD")
+    .replace(/[\\u0300-\\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 54)
+    .replace(/-+$/g, "") || "product";
+  let candidate = base;
+  let suffix = 2;
+  while (existingIds.has(candidate)) {
+    const ending = `-${suffix++}`;
+    candidate = `${base.slice(0, 64 - ending.length).replace(/-+$/g, "")}${ending}`;
+  }
+  return candidate;
+}
+
+
 function createProductListEditor(document, initialValue, uploadImage, listImages) {
   let products = Array.isArray(initialValue) ? initialValue.map((item) => ({ ...item })) : [];
   const root = element(document, "div", { className: "sdr-product-list" });
@@ -254,10 +273,12 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
       duplicate.disabled = duplicate._baseDisabled;
       duplicate.addEventListener("click", () => {
         if (products.length >= 100 || rows.some((row) => row._uploading)) return;
+        const copyName = `${(product.name || "Product").slice(0, 94)} (copy)`;
+        const existingIds = new Set(products.map((item) => item.id).filter((id) => typeof id === "string"));
         const copy = {
           ...product,
-          id: "",
-          name: `${(product.name || "Product").slice(0, 94)} (copy)`
+          id: createUniqueProductId(copyName, existingIds),
+          name: copyName
         };
         products.splice(index + 1, 0, copy);
         render();
