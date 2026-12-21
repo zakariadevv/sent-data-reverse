@@ -36,7 +36,7 @@ function createUniqueProductId(sourceId, name, existingIds) {
     .replace(/^-+|-+$/g, "");
   const rawBase = /^[a-z0-9-]{1,64}$/.test(sourceId || "")
     ? sourceId.replace(/-copy(?:-\d+)?$/, "")
-    : normalizedName;
+    : normalizedName.replace(/-copy(?:-\\d+)?$/, "");
   const base = (rawBase || "product").slice(0, 56).replace(/-+$/g, "") || "product";
   let candidate = `${base}-copy`;
   let suffix = 2;
