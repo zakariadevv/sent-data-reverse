@@ -28,7 +28,7 @@ async function discardRequestBody(request) {
 
 async function readJson(request, maxBodyBytes) {
   const contentType = String(request.headers["content-type"] || "").split(";", 1)[0].trim().toLowerCase();
-  if (contentType !== "application/json" && !/^application\\/[a-z0-9.+-]+\\+json$/.test(contentType)) {
+  if (contentType !== "application/json" && !/^application\/[a-z0-9.+-]+\+json$/.test(contentType)) {
     await discardRequestBody(request);
     const error = new Error("Content-Type must be application/json.");
     error.statusCode = 415;
