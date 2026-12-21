@@ -27,20 +27,21 @@ function isSafeProductImageUrl(value) {
   }
 }
 
-function createUniqueProductId(name, existingIds) {
-  const base = String(name || "product")
+function createUniqueProductId(sourceId, name, existingIds) {
+  const normalizedName = String(name || "product")
     .normalize("NFKD")
-    .replace(/\p{M}/gu, "")
+    .replace(/\\p{M}/gu, "")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 54)
-    .replace(/-+$/g, "") || "product";
-  let candidate = base;
+    .replace(/^-+|-+$/g, "");
+  const rawBase = /^[a-z0-9-]{1,64}$/.test(sourceId || "")
+    ? sourceId.replace(/-copy(?:-\\d+)?$/, "")
+    : normalizedName;
+  const base = (rawBase || "product").slice(0, 58).replace(/-+$/g, "") || "product";
+  let candidate = `${base}-copy`;
   let suffix = 2;
   while (existingIds.has(candidate)) {
-    const ending = `-${suffix++}`;
-    candidate = `${base.slice(0, 64 - ending.length).replace(/-+$/g, "")}${ending}`;
+    candidate = `${base}-copy-${suffix++}`;
   }
   return candidate;
 }
@@ -277,7 +278,7 @@ function createProductListEditor(document, initialValue, uploadImage, listImages
         const existingIds = new Set(products.map((item) => item.id).filter((id) => typeof id === "string"));
         const copy = {
           ...product,
-          id: createUniqueProductId(copyName, existingIds),
+          id: createUniqueProductId(product.id, copyName, existingIds),
           name: copyName
         };
         products.splice(index + 1, 0, copy);
