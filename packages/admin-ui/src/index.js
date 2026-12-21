@@ -37,11 +37,12 @@ function createUniqueProductId(sourceId, name, existingIds) {
   const rawBase = /^[a-z0-9-]{1,64}$/.test(sourceId || "")
     ? sourceId.replace(/-copy(?:-\\d+)?$/, "")
     : normalizedName;
-  const base = (rawBase || "product").slice(0, 58).replace(/-+$/g, "") || "product";
+  const base = (rawBase || "product").slice(0, 56).replace(/-+$/g, "") || "product";
   let candidate = `${base}-copy`;
   let suffix = 2;
   while (existingIds.has(candidate)) {
-    candidate = `${base}-copy-${suffix++}`;
+    const ending = `-copy-${suffix++}`;
+    candidate = `${base.slice(0, 64 - ending.length).replace(/-+$/g, "")}${ending}`;
   }
   return candidate;
 }
