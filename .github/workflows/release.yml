@@ -44,7 +44,7 @@ jobs:
 
           const raw = process.env.RELEASE_VERSION;
           const expected = raw?.replace(/^v/, "");
-          if (!/^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?$/.test(expected ?? "")) {
+          if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(expected ?? "")) {
             throw new Error("Release version must be a valid x.y.z version, optionally with a prerelease suffix.");
           }
 
