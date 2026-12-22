@@ -178,6 +178,43 @@ test("requires JSON content types for core updates and reset bodies", async () =
   }, { sdr });
 });
 
+test("accepts standard and vendor JSON media types with parameters", async () => {
+  await withServer(async (base) => {
+    const standard = await fetch(base + "/sdr/values/site.title", {
+      method: "PUT",
+      headers: {
+        authorization: `Bearer ${TOKEN}`,
+        "content-type": "APPLICATION/JSON; charset=utf-8"
+      },
+      body: JSON.stringify({ value: "Standard JSON" })
+    });
+    assert.equal(standard.status, 200);
+    assert.equal((await standard.json()).value, "Standard JSON");
+
+    const vendor = await fetch(base + "/sdr/values/site.title", {
+      method: "PUT",
+      headers: {
+        authorization: `Bearer ${TOKEN}`,
+        "content-type": "application/vnd.sdr+json; charset=utf-8"
+      },
+      body: JSON.stringify({ value: "Vendor JSON" })
+    });
+    assert.equal(vendor.status, 200);
+    assert.equal((await vendor.json()).value, "Vendor JSON");
+
+    const invalid = await fetch(base + "/sdr/values/site.title", {
+      method: "PUT",
+      headers: {
+        authorization: `Bearer ${TOKEN}`,
+        "content-type": "application/jsonp"
+      },
+      body: JSON.stringify({ value: "Must not be saved" })
+    });
+    assert.equal(invalid.status, 415);
+    assert.equal((await (await request(base, "/sdr/values/site.title")).json()).value, "Vendor JSON");
+  });
+});
+
 test("rejects weak secrets and invalid body limits", () => {
   const sdr = createSdr({ schema: { x: { type: "string", default: "x" } }, adapter: new MapAdapter() });
   assert.throws(() => createSdrHandler({ sdr, token: "short" }), /at least 32/);
