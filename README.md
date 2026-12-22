@@ -102,6 +102,10 @@ The storage object must provide `get(key)` and `set(key, value)`; `delete(key)` 
 
 This helper is provider-neutral and does not bundle a broker or database. It does not make local file storage distributed, guarantee broker delivery/order, or turn a publish failure into a rollback: the storage write may already be committed. Use durable shared storage and a transport whose delivery guarantees match your deployment needs.
 
+## Release preparation
+
+The [release process](docs/RELEASE_PROCESS.md) describes synchronized package versioning and the GitHub Actions release-validation workflow. The workflow runs the full checks and produces inspectable npm package archives; it intentionally does not publish packages automatically.
+
 ## Development approach
 
 The current implementation already covers the core runtime, local file persistence, shared adapter contracts, authenticated management endpoints, browser bindings, the server-side admin bridge, the admin dashboard, optional Redis adapters, and an integrated e-commerce starter. These components are covered by the repository's automated checks and tests.

@@ -1,0 +1,88 @@
+name: Release validation
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Release version (for example 0.1.0)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  validate-and-package:
+    runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install optional Redis test client
+        run: npm install --no-save --package-lock=false redis@^4
+      - name: Verify release versions
+        env:
+          RELEASE_VERSION: ${{ inputs.version || github.ref_name }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFile } from "node:fs/promises";
+
+          const raw = process.env.RELEASE_VERSION;
+          const expected = raw?.replace(/^v/, "");
+          if (!/^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?$/.test(expected ?? "")) {
+            throw new Error("Release version must be a valid x.y.z version, optionally with a prerelease suffix.");
+          }
+
+          const paths = [
+            "package.json",
+            "packages/core/package.json",
+            "packages/client/package.json",
+            "packages/admin/package.json",
+            "packages/admin-ui/package.json",
+            "packages/redis-storage/package.json",
+            "packages/redis-transport/package.json"
+          ];
+          for (const path of paths) {
+            const pkg = JSON.parse(await readFile(path, "utf8"));
+            if (pkg.version !== expected) {
+              throw new Error(`${path} has version ${pkg.version}; expected ${expected}.`);
+            }
+            if (path !== "package.json" && pkg.private === true) {
+              throw new Error(`${path} is private and cannot be included in a public package release.`);
+            }
+          }
+          NODE
+      - name: Run syntax checks
+        run: npm run check
+      - name: Run full test suite
+        run: npm test
+        env:
+          SDR_REDIS_URL: redis://localhost:6379
+      - name: Build package archives
+        run: |
+          mkdir -p release-packages
+          for package in @sdr/core @sdr/client @sdr/admin @sdr/admin-ui @sdr/redis-storage @sdr/redis-transport; do
+            npm pack --workspace="$package" --pack-destination=release-packages
+          done
+      - name: Upload release package archives
+        uses: actions/upload-artifact@v4
+        with:
+          name: sdr-packages-${{ inputs.version || github.ref_name }}
+          path: release-packages/*.tgz
+          if-no-files-found: error
+          retention-days: 30
