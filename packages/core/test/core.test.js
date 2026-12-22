@@ -339,7 +339,11 @@ test("snapshots schema definitions against caller mutation", async () => {
     public: true,
     maxLength: 20
   };
-  const schemaInput = { "site.title": definition };
+  const settingsDefault = { theme: "light", nested: { compact: false } };
+  const schemaInput = {
+    "site.title": definition,
+    "site.settings": { type: "object", default: settingsDefault }
+  };
   const sdr = createSdr({ schema: schemaInput, adapter: memoryAdapter() });
 
   definition.default = "Changed";
@@ -347,8 +351,14 @@ test("snapshots schema definitions against caller mutation", async () => {
   definition.maxLength = 1;
   definition.type = "boolean";
   schemaInput["site.title"] = { type: "string", default: "Replaced" };
+  settingsDefault.nested.compact = true;
+  settingsDefault.theme = "dark";
 
   assert.equal(await sdr.value("site.title"), "Original");
+  assert.deepEqual(await sdr.value("site.settings"), {
+    theme: "light",
+    nested: { compact: false }
+  });
   assert.deepEqual(await sdr.publicValues(), { "site.title": "Original" });
   assert.equal(sdr.getSchema()["site.title"].maxLength, 20);
 });
