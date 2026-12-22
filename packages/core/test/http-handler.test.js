@@ -145,21 +145,15 @@ test("validates request JSON and body size", async () => {
 
 test("requires JSON content types for core updates and reset bodies", async () => {
   let writes = 0;
-  const guarded = {
-    schema: { "site.title": { type: "string", default: "Hello", public: true } },
-    adapter: new MapAdapter()
+  const adapter = new MapAdapter();
+  const originalSet = adapter.set.bind(adapter);
+  adapter.set = async (...args) => {
+    writes++;
+    return originalSet(...args);
   };
-  const registry = createSdr(guarded);
-  const sdr = new Proxy(registry, {
-    get(target, property, receiver) {
-      if (property === "setValue") {
-        return async (...args) => {
-          writes++;
-          return Reflect.get(target, property, receiver).apply(target, args);
-        };
-      }
-      return Reflect.get(target, property, receiver);
-    }
+  const sdr = createSdr({
+    schema: { "site.title": { type: "string", default: "Hello", public: true } },
+    adapter
   });
   await withServer(async (base) => {
     const update = await fetch(base + "/sdr/values/site.title", {
