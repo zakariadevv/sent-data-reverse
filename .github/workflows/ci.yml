@@ -37,3 +37,8 @@ jobs:
         run: npm test
         env:
           SDR_REDIS_URL: redis://localhost:6379
+      - name: Verify publishable workspace packages
+        run: |
+          for package in @sdr/core @sdr/client @sdr/admin @sdr/admin-ui @sdr/redis-storage @sdr/redis-transport; do
+            npm pack --dry-run --workspace="$package"
+          done
