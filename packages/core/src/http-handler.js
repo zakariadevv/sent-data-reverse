@@ -277,6 +277,7 @@ export function createSdrHandler({ sdr, token, maxBodyBytes = DEFAULT_BODY_LIMIT
       }
       if (error.statusCode === 400) return send(response, 400, { error: error.message });
       if (error.statusCode === 413) return send(response, 413, { error: error.message });
+      if (error.statusCode === 415) return send(response, 415, { error: error.message });
       if (error.code === "SDR_CONFLICT") return send(response, 409, { error: error.message, code: error.code });
       if (error.message?.includes("does not support atomic compareAndSet") ||
           error.message?.includes("does not support atomic compareAndDelete")) {
