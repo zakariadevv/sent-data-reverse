@@ -215,6 +215,36 @@ test("accepts standard and vendor JSON media types with parameters", async () =>
   });
 });
 
+test("enforces request body limits using UTF-8 byte length", async () => {
+  const acceptedBody = JSON.stringify({ value: "é" });
+  const limit = Buffer.byteLength(acceptedBody, "utf8");
+  await withServer(async (base) => {
+    const accepted = await fetch(base + "/sdr/values/site.title", {
+      method: "PUT",
+      headers: {
+        authorization: `Bearer ${TOKEN}`,
+        "content-type": "application/json"
+      },
+      body: acceptedBody
+    });
+    assert.equal(accepted.status, 200);
+    assert.equal((await accepted.json()).value, "é");
+
+    const oversizedBody = JSON.stringify({ value: "😀" });
+    assert.ok(Buffer.byteLength(oversizedBody, "utf8") > limit);
+    const oversized = await fetch(base + "/sdr/values/site.title", {
+      method: "PUT",
+      headers: {
+        authorization: `Bearer ${TOKEN}`,
+        "content-type": "application/json"
+      },
+      body: oversizedBody
+    });
+    assert.equal(oversized.status, 413);
+    assert.equal((await (await request(base, "/sdr/values/site.title")).json()).value, "é");
+  }, { maxBodyBytes: limit });
+});
+
 test("rejects weak secrets and invalid body limits", () => {
   const sdr = createSdr({ schema: { x: { type: "string", default: "x" } }, adapter: new MapAdapter() });
   assert.throws(() => createSdrHandler({ sdr, token: "short" }), /at least 32/);
