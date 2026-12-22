@@ -129,8 +129,22 @@ export function createSdr({ schema, adapter }) {
     throw new TypeError("adapter must implement get(key) and set(key, value).");
   }
 
-  const definitions = new Map(Object.entries(schema));
-  for (const [key, definition] of definitions) validateDefinition(key, definition);
+  const definitions = new Map();
+  for (const [key, definition] of Object.entries(schema)) {
+    validateDefinition(key, definition);
+    const snapshot = { ...definition, default: clone(definition.default) };
+    if (typeof snapshot.validate === "function") {
+      const result = snapshot.validate(clone(snapshot.default));
+      if (result !== true) {
+        throw new TypeError(typeof result === "string"
+          ? result
+          : `Default for "${key}" failed validation.`);
+      }
+    }
+    // Snapshot and freeze definitions so later caller mutations cannot alter
+    // the registry's schema, defaults, or access policy.
+    definitions.set(key, Object.freeze(snapshot));
+  }
   const listeners = new Set();
   let unsubscribeAdapter;
   const instanceId = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;

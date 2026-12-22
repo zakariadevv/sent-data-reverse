@@ -308,6 +308,51 @@ test("accepts valid string maxLength and custom validator configuration", async 
 });
 
 
+test("validates custom constraints against defaults during registry creation", () => {
+  assert.throws(() => createSdr({
+    schema: {
+      "site.title": {
+        type: "string",
+        default: "invalid",
+        validate: (value) => value.startsWith("valid") || "Default title must start with valid."
+      }
+    },
+    adapter: memoryAdapter()
+  }), /Default title must start with valid/);
+
+  assert.throws(() => createSdr({
+    schema: {
+      "site.enabled": {
+        type: "boolean",
+        default: false,
+        validate: () => false
+      }
+    },
+    adapter: memoryAdapter()
+  }), /Default for "site.enabled" failed validation/);
+});
+
+test("snapshots schema definitions against caller mutation", async () => {
+  const definition = {
+    type: "string",
+    default: "Original",
+    public: true,
+    maxLength: 20
+  };
+  const schemaInput = { "site.title": definition };
+  const sdr = createSdr({ schema: schemaInput, adapter: memoryAdapter() });
+
+  definition.default = "Changed";
+  definition.public = false;
+  definition.maxLength = 1;
+  definition.type = "boolean";
+  schemaInput["site.title"] = { type: "string", default: "Replaced" };
+
+  assert.equal(await sdr.value("site.title"), "Original");
+  assert.deepEqual(await sdr.publicValues(), { "site.title": "Original" });
+  assert.equal(sdr.getSchema()["site.title"].maxLength, 20);
+});
+
 test("validates schema editor metadata before exposing it to admin clients", () => {
   const sdr = createSdr({
     schema: {
