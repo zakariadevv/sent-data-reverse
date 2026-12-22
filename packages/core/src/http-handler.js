@@ -26,6 +26,12 @@ async function discardRequestBody(request) {
   }
 }
 
+async function methodNotAllowed(request, response, allow) {
+  response.setHeader("allow", allow);
+  await discardRequestBody(request);
+  return send(response, 405, { error: "Method not allowed" });
+}
+
 async function readJson(request, maxBodyBytes) {
   const contentType = String(request.headers["content-type"] || "").split(";", 1)[0].trim().toLowerCase();
   if (contentType !== "application/json" && !/^application\/[a-z0-9.+-]+\+json$/.test(contentType)) {
@@ -94,8 +100,7 @@ export function createSdrHandler({ sdr, token, maxBodyBytes = DEFAULT_BODY_LIMIT
     catch { return send(response, 400, { error: "Invalid request URL" }); }
     if (publicPath === "/sdr/public/events") {
       if (request.method !== "GET") {
-        response.setHeader("allow", "GET");
-        return send(response, 405, { error: "Method not allowed" });
+        return methodNotAllowed(request, response, "GET");
       }
       response.writeHead(200, {
         "content-type": "text/event-stream; charset=utf-8",
@@ -179,8 +184,7 @@ export function createSdrHandler({ sdr, token, maxBodyBytes = DEFAULT_BODY_LIMIT
     }
     if (publicPath === "/sdr/public/values") {
       if (request.method !== "GET") {
-        response.setHeader("allow", "GET");
-        return send(response, 405, { error: "Method not allowed" });
+        return methodNotAllowed(request, response, "GET");
       }
       return send(response, 200, { values: await sdr.publicValues() }, {
         "cache-control": "public, max-age=0, must-revalidate"
@@ -269,8 +273,7 @@ export function createSdrHandler({ sdr, token, maxBodyBytes = DEFAULT_BODY_LIMIT
         const value = await sdr.deleteOverride(key, options);
         return send(response, 200, { key, value, reset: true });
       }
-      response.setHeader("allow", "GET, PUT, DELETE");
-      return send(response, 405, { error: "Method not allowed" });
+      return methodNotAllowed(request, response, "GET, PUT, DELETE");
     } catch (error) {
       if (error instanceof RangeError && error.message.startsWith("Unknown managed key:")) {
         return send(response, 404, { error: error.message });

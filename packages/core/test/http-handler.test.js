@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createServer } from "node:http";
+import { Agent, createServer, request as httpRequest } from "node:http";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -66,6 +66,49 @@ async function request(base, route, { method = "GET", token = TOKEN, body } = {}
     body: body === undefined ? undefined : JSON.stringify(body)
   });
 }
+
+async function requestWithAgent(agent, base, route, { method = "GET", body } = {}) {
+  return new Promise((resolve, reject) => {
+    const headers = { authorization: `Bearer ${TOKEN}` };
+    if (body !== undefined) {
+      headers["content-type"] = "application/json";
+      headers["content-length"] = Buffer.byteLength(body);
+    }
+    const outgoing = httpRequest(new URL(route, base), { method, agent, headers }, (incoming) => {
+      const chunks = [];
+      const socketPort = incoming.socket.remotePort;
+      incoming.on("data", (chunk) => chunks.push(chunk));
+      incoming.on("end", () => resolve({
+        status: incoming.statusCode,
+        socketPort,
+        body: Buffer.concat(chunks).toString("utf8")
+      }));
+    });
+    outgoing.on("error", reject);
+    outgoing.end(body);
+  });
+}
+
+test("drains unsupported-method bodies and reuses the keep-alive connection", async () => {
+  const agent = new Agent({ keepAlive: true, maxSockets: 1 });
+  try {
+    await withServer(async (base) => {
+      const rejected = await requestWithAgent(agent, base, "/sdr/values/site.title", {
+        method: "PATCH",
+        body: JSON.stringify({ value: "Must not be saved" })
+      });
+      assert.equal(rejected.status, 405);
+      assert.match(rejected.body, /Method not allowed/);
+
+      const following = await requestWithAgent(agent, base, "/sdr/values/site.title");
+      assert.equal(following.status, 200);
+      assert.equal(following.socketPort, rejected.socketPort);
+      assert.equal(JSON.parse(following.body).value, "Hello");
+    });
+  } finally {
+    agent.destroy();
+  }
+});
 
 test("rejects unauthenticated and incorrect bearer tokens", async () => {
   await withServer(async (base) => {
