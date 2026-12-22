@@ -95,13 +95,18 @@ export function createSdrAdminHandler({
     }
 
     if (pathname !== basePath && !pathname.startsWith(basePath + "/")) {
+      await discardRequestBody(request);
       return send(response, 404, { error: "Not found" });
     }
 
     try {
       const allowed = await authorize(request);
-      if (allowed !== true) return send(response, 401, { error: "Unauthorized" });
+      if (allowed !== true) {
+        await discardRequestBody(request);
+        return send(response, 401, { error: "Unauthorized" });
+      }
     } catch {
+      await discardRequestBody(request);
       return send(response, 500, { error: "Authorization check failed" });
     }
 

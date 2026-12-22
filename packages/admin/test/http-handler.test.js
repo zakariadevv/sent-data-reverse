@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createServer } from "node:http";
+import { Agent, createServer, request as httpRequest } from "node:http";
 import { createSdrAdminHandler } from "../src/http-handler.js";
 
 const values = { "site.title": "Hello", "site.enabled": true };
@@ -12,6 +12,28 @@ const admin = {
   async setValue(key, value) { if (!Object.hasOwn(values, key)) { const e = new Error("Unknown key"); e.status = 404; throw e; } values[key] = value; return value; },
   async resetValue(key) { if (!Object.hasOwn(values, key)) { const e = new Error("Unknown key"); e.status = 404; throw e; } values[key] = key === "site.title" ? "Hello" : true; return values[key]; }
 };
+
+async function requestWithAgent(agent, base, route, { method = "GET", body } = {}) {
+  return new Promise((resolve, reject) => {
+    const headers = {};
+    if (body !== undefined) {
+      headers["content-type"] = "application/json";
+      headers["content-length"] = Buffer.byteLength(body);
+    }
+    const outgoing = httpRequest(new URL(route, base), { method, agent, headers }, (incoming) => {
+      const chunks = [];
+      const socketPort = incoming.socket.remotePort;
+      incoming.on("data", (chunk) => chunks.push(chunk));
+      incoming.on("end", () => resolve({
+        status: incoming.statusCode,
+        socketPort,
+        body: Buffer.concat(chunks).toString("utf8")
+      }));
+    });
+    outgoing.on("error", reject);
+    outgoing.end(body);
+  });
+}
 
 async function withServer(handler, run) {
   const server = createServer(handler);
@@ -29,6 +51,29 @@ test("requires host application authorization for every route", async () => {
     assert.equal((await fetch(base + "/sdr/admin-api/values/site.title", { method: "PUT", body: JSON.stringify({ value: "No" }) })).status, 401);
     assert.equal(checks, 2);
   });
+});
+
+test("drains unauthorized and unmatched admin requests before keep-alive reuse", async () => {
+  const agent = new Agent({ keepAlive: true, maxSockets: 1 });
+  const handler = createSdrAdminHandler({ admin, authorize: async () => false });
+  try {
+    await withServer(handler, async (base) => {
+      const unauthorized = await requestWithAgent(agent, base, "/sdr/admin-api/values/site.title", {
+        method: "PUT",
+        body: JSON.stringify({ value: "Blocked" })
+      });
+      assert.equal(unauthorized.status, 401);
+
+      const unmatched = await requestWithAgent(agent, base, "/outside", {
+        method: "POST",
+        body: JSON.stringify({ ignored: true })
+      });
+      assert.equal(unmatched.status, 404);
+      assert.equal(unmatched.socketPort, unauthorized.socketPort);
+    });
+  } finally {
+    agent.destroy();
+  }
 });
 
 test("serves schema and values after host authorization", async () => {
