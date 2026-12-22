@@ -193,6 +193,7 @@ export function createSdrHandler({ sdr, token, maxBodyBytes = DEFAULT_BODY_LIMIT
 
     if (!isAuthorized(request, token)) {
       response.setHeader("www-authenticate", "Bearer");
+      await discardRequestBody(request);
       return send(response, 401, { error: "Unauthorized" });
     }
 
@@ -219,7 +220,10 @@ export function createSdrHandler({ sdr, token, maxBodyBytes = DEFAULT_BODY_LIMIT
     }
 
     const match = pathname.match(/^\/sdr\/values\/([^/]+)$/);
-    if (!match) return send(response, 404, { error: "Not found" });
+    if (!match) {
+      await discardRequestBody(request);
+      return send(response, 404, { error: "Not found" });
+    }
 
     let key;
     try {

@@ -67,9 +67,9 @@ async function request(base, route, { method = "GET", token = TOKEN, body } = {}
   });
 }
 
-async function requestWithAgent(agent, base, route, { method = "GET", body } = {}) {
+async function requestWithAgent(agent, base, route, { method = "GET", token = TOKEN, body } = {}) {
   return new Promise((resolve, reject) => {
-    const headers = { authorization: `Bearer ${TOKEN}` };
+    const headers = token ? { authorization: `Bearer ${token}` } : {};
     if (body !== undefined) {
       headers["content-type"] = "application/json";
       headers["content-length"] = Buffer.byteLength(body);
@@ -103,6 +103,34 @@ test("drains unsupported-method bodies and reuses the keep-alive connection", as
       const following = await requestWithAgent(agent, base, "/sdr/values/site.title");
       assert.equal(following.status, 200);
       assert.equal(following.socketPort, rejected.socketPort);
+      assert.equal(JSON.parse(following.body).value, "Hello");
+    });
+  } finally {
+    agent.destroy();
+  }
+});
+
+test("drains rejected unauthorized and unknown-route bodies before reusing keep-alive", async () => {
+  const agent = new Agent({ keepAlive: true, maxSockets: 1 });
+  try {
+    await withServer(async (base) => {
+      const unauthorized = await requestWithAgent(agent, base, "/sdr/values/site.title", {
+        method: "PUT",
+        token: null,
+        body: JSON.stringify({ value: "Must not be saved" })
+      });
+      assert.equal(unauthorized.status, 401);
+
+      const unknown = await requestWithAgent(agent, base, "/sdr/not-a-route", {
+        method: "POST",
+        body: JSON.stringify({ ignored: true })
+      });
+      assert.equal(unknown.status, 404);
+      assert.equal(unknown.socketPort, unauthorized.socketPort);
+
+      const following = await requestWithAgent(agent, base, "/sdr/values/site.title");
+      assert.equal(following.status, 200);
+      assert.equal(following.socketPort, unauthorized.socketPort);
       assert.equal(JSON.parse(following.body).value, "Hello");
     });
   } finally {
