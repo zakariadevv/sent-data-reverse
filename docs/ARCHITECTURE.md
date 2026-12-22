@@ -51,7 +51,7 @@ Each registered key should define:
 - validation constraints
 - optional editor metadata (label, description, group, order)
 
-Persisted values are overrides. If no override exists, the core returns the registered default.
+Persisted values are overrides. If no override exists, the core returns the registered default. During registry creation, defaults are checked against their declared types and custom validators. The core snapshots each definition and deep-clones its default so later mutation of the caller's schema object cannot change the active registry's schema or public/private access policy.
 
 ## Security boundaries
 
