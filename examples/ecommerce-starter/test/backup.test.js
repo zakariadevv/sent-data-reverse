@@ -176,7 +176,10 @@ test("normalizes immutable schema validator errors as safe client errors", async
     "store.name": {
       type: "string",
       default: "Demo",
-      validate() { throw Object.freeze(new Error("Value rejected by custom validator.")); }
+      validate(value) {
+        if (value === "Demo") return true;
+        throw Object.freeze(new Error("Value rejected by custom validator."));
+      }
     }
   };
   const sdr = createSdr({
